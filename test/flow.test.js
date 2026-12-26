@@ -1,0 +1,231 @@
+// Runs the whole system over HTTP against a throwaway database. Its name must end in "_test".
+process.env.DB_NAME = process.env.TEST_DB_NAME || 'cu_iis_test';
+if (!process.env.DB_NAME.endsWith('_test')) throw new Error('TEST_DB_NAME must end in _test, because the tests erase it.');
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const path = require('node:path');
+const { pool, q, one } = require('../src/db');
+const app = require('../src/app');
+
+let server;
+let base;
+test.before(async () => {
+  const conn = await pool.getConnection();
+  await conn.query('SET FOREIGN_KEY_CHECKS = 0');
+  for (const row of (await conn.query('SHOW TABLES'))[0]) await conn.query('DROP TABLE ??', [Object.values(row)[0]]);
+  conn.destroy();
+  execFileSync(process.execPath, [path.join(__dirname, '../db/setup.js'), '--demo'], { env: process.env });
+  await new Promise((r) => { server = app.listen(0, r); });
+  base = `http://localhost:${server.address().port}`;
+});
+test.after(async () => { server.close(); await pool.end(); });
+
+class Browser {
+  cookies = {};
+  async go(url, form) {
+    const res = await fetch(base + url, {
+      method: form ? 'POST' : 'GET', redirect: 'manual',
+      headers: { cookie: Object.entries(this.cookies).map(([k, v]) => `${k}=${v}`).join('; '), referer: base + url },
+      body: form ? new URLSearchParams(form) : undefined,
+    });
+    for (const c of res.headers.getSetCookie()) {
+      const [, k, v] = c.match(/^([^=]+)=([^;]*)/);
+      if (v) this.cookies[k] = v; else delete this.cookies[k];
+    }
+    if (res.status >= 300 && res.status < 400) return this.go(res.headers.get('location').replace(base, ''));
+    this.status = res.status;
+    this.html = await res.text();
+    this.csrf = this.html.match(/name="_csrf" value="(\w+)"/)?.[1] || this.csrf;
+    this.flash = this.html.match(/<p class="flash (?:good|bad)" role="status">([^<]*)/)?.[1];
+    return this;
+  }
+  post(url, data = {}) {
+    const p = new URLSearchParams({ _csrf: this.csrf });
+    for (const [k, v] of Object.entries(data)) for (const x of [].concat(v)) p.append(k, x);
+    return this.go(url, p);
+  }
+  async login(id, password = 'demo1234') { return this.go('/login', { login_id: id, password }); }
+}
+const signIn = async (id, password) => { const b = new Browser(); await b.login(id, password); return b; };
+const uid = async (loginId) => (await one('SELECT id FROM users WHERE login_id = ?', [loginId])).id;
+let admin; let t1; let t2; let s1; let s3;
+
+test('sign-in, roles and CSRF', async () => {
+  const bad = await signIn('admin', 'wrong');
+  assert.equal(bad.status, 401);
+  admin = await signIn('admin'); t1 = await signIn('T1001'); t2 = await signIn('T1002');
+  s1 = await signIn('25701001'); s3 = await signIn('25701003');
+  assert.match(s1.html, /Demo Student One/);
+  assert.equal((await s1.go('/admin/students')).status, 403);
+  assert.equal((await s1.go('/teacher')).status, 403);
+  await s1.go('/student');
+  assert.equal((await s1.go('/student/profile', { phone: '01700000000' })).status, 403);
+  assert.match((await new Browser().go('/admin')).html, /<h1>Sign in/);
+});
+
+test('every page opens', async () => {
+  const sid = await uid('25701001');
+  const off = await one("SELECT o.id, o.teacher_id FROM offerings o JOIN periods p ON p.id = o.period_id WHERE p.is_current AND o.teacher_id = ? LIMIT 1", [await uid('T1001')]);
+  const pages = [
+    [admin, '', '/students', '/students?search=%25', '/students/new', `/students/${sid}`, `/students/${sid}/transcript`, '/teachers', '/courses', '/periods', '/attendance', '/results', `/results/${off.id}`, '/promotion', '/promotion?programme=1&term=2', '/dues', '/scholarships', '/notices', '/setup'],
+    [t1, '', '/profile', '/approvals', '/advisees', `/advisees/${sid}`, `/courses/${off.id}`],
+    [s1, '', '/profile', '/courses', '/results', '/dues', '/scholarships'],
+  ];
+  for (const [b, ...urls] of pages) for (const u of urls) {
+    const role = b === admin ? '/admin' : b === t1 ? '/teacher' : '/student';
+    assert.equal((await b.go(role + u)).status, 200, role + u);
+  }
+  for (const b of [admin, t1, s1]) for (const u of ['/notifications', '/password']) assert.equal((await b.go(u)).status, 200, u);
+  assert.equal((await s1.go('/nowhere')).status, 404);
+});
+
+const offer = async (code) => (await one('SELECT o.id FROM offerings o JOIN courses c ON c.id = o.course_id JOIN periods p ON p.id = o.period_id WHERE c.code = ? AND p.is_current', [code])).id;
+const regIds = async (loginId) => (await q("SELECT r.id FROM registrations r JOIN offerings o ON o.id = r.offering_id JOIN periods p ON p.id = o.period_id WHERE p.is_current AND r.student_id = ?", [await uid(loginId)])).map((r) => r.id);
+
+test('registration, advisor approval, retake rules', async () => {
+  const codes = ['CSE 121', 'CSE 122', 'CSE 123', 'EEE 125'];
+  const wanted = await Promise.all(codes.map(offer));
+  await s1.go('/student/courses');
+  assert.doesNotMatch(s1.html, /MATH 113/); // passed well, so no improvement
+  await s1.post('/student/courses', { offering: await offer('MATH 113') });
+  assert.match(s1.flash, /no longer available/);
+  await s1.post('/student/courses', { offering: wanted });
+  assert.match(s1.flash, /sent to your advisor/);
+
+  await s3.go('/student/courses');
+  assert.match(s3.html, /retake \(now F\)/);
+  await s3.post('/student/courses', { offering: [...wanted, await offer('MATH 113')] });
+
+  await t2.go('/teacher/approvals');
+  await t2.post('/teacher/approvals/courses', { decision: 'approved', registration: await regIds('25701001') });
+  assert.match(t2.flash, /already decided/); // not the advisor
+  await t1.go('/teacher/approvals');
+  await t1.post('/teacher/approvals/courses', { decision: 'approved', registration: [...await regIds('25701001'), ...await regIds('25701003')] });
+  assert.equal(t1.flash, 'Registration approved.');
+  assert.match((await s1.go('/notifications')).html, /approved your registration/);
+});
+
+const enter = async (b, code, action, marks) => {
+  const id = await offer(code);
+  await b.go(`/teacher/courses/${id}`);
+  const rows = await q("SELECT r.id, u.login_id FROM registrations r JOIN users u ON u.id = r.student_id WHERE r.offering_id = ? AND r.status = 'approved'", [id]);
+  const data = { action };
+  for (const r of rows) for (const [k, v] of Object.entries(marks[r.login_id])) data[`${k}_${r.id}`] = v;
+  return b.post(`/teacher/courses/${id}`, data);
+};
+const good = { attendance: 90, ca: 20, exam: 28 };
+const low = { attendance: 55, ca: 5, exam: 10 };
+
+test('marks: ownership, limits, locking and publication', async () => {
+  const both = { 25701001: good, 25701003: low };
+  assert.match((await enter(t1, 'CSE 121', 'submit', both)).flash, /after course registration closes/);
+  assert.match((await enter(t1, 'CSE 121', 'save', { 25701001: { ...good, ca: 31 }, 25701003: low })).flash, /from 0 to 30/);
+  assert.match((await t2.post(`/teacher/courses/${await offer('CSE 121')}`, { action: 'save' })).flash || t2.html, /not assigned to you/);
+  await admin.go('/admin/periods');
+  await admin.post('/admin/periods/registration', { open: '0' });
+  assert.match((await enter(t1, 'CSE 121', 'submit', { 25701001: good, 25701003: {} })).flash, /is required/);
+  for (const [b, code] of [[t1, 'CSE 121'], [t2, 'CSE 122'], [t1, 'CSE 123'], [t2, 'EEE 125']]) {
+    assert.match((await enter(b, code, 'submit', both)).flash, /submitted for publication/, code);
+  }
+  assert.match((await enter(t1, 'CSE 121', 'save', both)).flash, /already submitted/);
+  assert.doesNotMatch((await s1.go('/student/results')).html, /CSE 121/);
+  await admin.go('/admin/results');
+  await admin.post(`/admin/results/${await offer('CSE 121')}`, { action: 'publish' });
+  assert.match((await s1.go('/student/results')).html, /CSE 121/);
+});
+
+test('promotion waits for results, holds low GPA, cannot repeat', async () => {
+  await admin.go('/admin/promotion?programme=1&term=2');
+  assert.match(admin.html, /not published|No result yet/);
+  for (const c of ['CSE 122', 'CSE 123', 'EEE 125']) await admin.post(`/admin/results/${await offer(c)}`, { action: 'publish' });
+  // MATH 113 retake of student 3
+  await enter(t1, 'MATH 113', 'submit', { 25701003: { attendance: 55, ca: 20, exam: 40 } });
+  await admin.post(`/admin/results/${await offer('MATH 113')}`, { action: 'publish' });
+  const [a, c] = [await uid('25701001'), await uid('25701003')];
+  await admin.go('/admin/promotion?programme=1&term=2');
+  assert.match(admin.html, /GPA 0\.\d\d is below 1\.75/);
+  for (let i = 0; i < 2; i++) await admin.post('/admin/promotion', { programme_id: 1, term: 2, student: [a, c] });
+  const term = async (id) => (await one('SELECT current_term FROM students WHERE user_id = ?', [id])).current_term;
+  assert.equal(await term(a), 3);
+  assert.equal(await term(c), 2);
+  assert.match((await s3.go('/student/results')).html, /, retake<\/td>/);
+});
+
+test('attendance fee is charged once', async () => {
+  const c = await uid('25701003');
+  await admin.go('/admin/attendance');
+  await admin.post('/admin/attendance', { student: [c, await uid('25701001')] });
+  assert.match(admin.flash, /1 student/);
+  await admin.post('/admin/attendance', { student: c });
+  assert.match(admin.flash, /at least one/);
+  assert.equal((await one("SELECT amount FROM dues WHERE student_id = ? AND title LIKE 'Non-collegiate%'", [c])).amount, 3000);
+});
+
+test('dues: group, single, CSV payment is all or nothing', async () => {
+  await admin.post('/admin/dues', { title: 'Lab fee', amount: 100, target: 'group', programme_id: 1, term: '' });
+  assert.match(admin.flash, /4 student/);
+  const ds = await q("SELECT id FROM dues WHERE title = 'Lab fee'");
+  await admin.post('/admin/dues/import', { csv: `due_no,receipt_no\n${ds[0].id},R1\n999999,R2` });
+  assert.match(admin.flash, /Row 3.*Nothing was changed/);
+  assert.equal((await one("SELECT COUNT(*) n FROM dues WHERE title = 'Lab fee' AND paid_at IS NOT NULL")).n, 0);
+  await admin.post('/admin/dues/import', { csv: `due_no,receipt_no\n${ds[0].id},R1` });
+  await admin.post('/admin/dues/clear', { id: ds[1].id, receipt: 'R2' });
+  assert.equal((await one("SELECT COUNT(*) n FROM dues WHERE title = 'Lab fee' AND paid_at IS NOT NULL")).n, 2);
+});
+
+test('scholarship goes student, advisor, administration', async () => {
+  await s1.go('/student/scholarships');
+  await s1.post('/student/scholarships', { scholarship_id: 1, statement: '<script>alert(1)</script>' });
+  await s1.post('/student/scholarships', { scholarship_id: 1, statement: 'again' });
+  assert.match(s1.flash, /already exists/);
+  await t1.go('/teacher/approvals');
+  assert.match(t1.html, /&lt;script&gt;/);
+  await t1.post('/teacher/approvals/scholarship', { id: 1, decision: 'recommended' });
+  await admin.post('/admin/scholarships/decide', { id: 1, decision: 'approved' });
+  assert.equal((await one('SELECT status FROM scholarship_applications WHERE id = 1')).status, 'approved');
+});
+
+test('accounts: CSV import, forced password change, reset and disable', async () => {
+  await admin.post('/admin/students/import', { csv: 'student_id,name,session,programme\n25701050,New One,2025-26,B.Sc. (Engg.) in CSE\n25701051,New Two,2025-26,Nope' });
+  assert.match(admin.flash, /Row 3.*Nothing was imported/);
+  assert.equal(await one("SELECT id FROM users WHERE login_id = '25701050'"), undefined);
+  await admin.post('/admin/students/import', { csv: 'student_id,name,session,programme,advisor_id,hall\n25701050,New One,2025-26,B.Sc. (Engg.) in CSE,T1001,Alawal Hall' });
+  const password = admin.html.match(/<td><code>(\w+)<\/code>/)[1];
+  const fresh = await signIn('25701050', password);
+  assert.match(fresh.html, /temporary password/);
+  assert.match((await fresh.go('/student/results')).html, /temporary password/);
+  await fresh.post('/password', { current: password, password: 'my-own-pass', confirm: 'my-own-pass' });
+  assert.match(fresh.html, /New One/);
+  const id = await uid('25701050');
+  await admin.post(`/admin/accounts/${id}/reset`);
+  assert.match((await fresh.go('/student')).html, /<h1>Sign in/);
+  await admin.go('/admin/students');
+  await admin.post(`/admin/accounts/${await uid('25701002')}/active`, { active: '0' });
+  assert.equal((await signIn('25701002')).status, 401);
+});
+
+test('administration: teachers, courses, programmes, new period', async () => {
+  await admin.go('/admin/setup');
+  await admin.post('/admin/setup/programme', { name: 'B.Sc. (Hons.) in Physics', department_id: 1, term_label: 'Year', total_terms: 4, promotion_gpa: 1.75, degree_cgpa: 2.25 });
+  assert.equal(admin.flash, 'Saved.');
+  const p = (await one("SELECT id FROM programmes WHERE name LIKE '%Physics'")).id;
+  await admin.post('/admin/courses', { programme_id: p, term: 1, code: 'PHY 101', title: 'Mechanics', credit: 4, ca_max: 0, exam_max: 100, compulsory: 1, in_term_gpa: 1 });
+  assert.equal(admin.flash, 'Course saved.');
+  const used = await one("SELECT * FROM courses WHERE code = 'CSE 121'");
+  await admin.post('/admin/courses', { id: used.id, programme_id: 1, term: 2, code: 'CSE 121', title: used.title, credit: 4, ca_max: 30, exam_max: 70, compulsory: 1, in_term_gpa: 1 });
+  assert.match(admin.flash, /cannot change/);
+  await admin.post('/admin/periods', { name: '2027' });
+  const c = await one("SELECT id FROM courses WHERE code = 'PHY 101'");
+  await admin.post('/admin/periods/offerings', { programme_id: p, [`teacher_${c.id}`]: await uid('T1001') });
+  assert.equal(admin.flash, 'Course teachers saved.');
+  assert.ok(await offer('PHY 101'));
+  assert.equal((await one('SELECT COUNT(*) n FROM periods WHERE is_current')).n, 1);
+});
+
+test('repeated wrong passwords are blocked', async () => {
+  let b;
+  for (let i = 0; i < 11; i++) b = await signIn('25701004', 'nope');
+  assert.equal(b.status, 429);
+});

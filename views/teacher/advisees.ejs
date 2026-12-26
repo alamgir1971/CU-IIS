@@ -1,0 +1,6 @@
+<%- include('../partials/top', { title: 'Advisees' }) %>
+<h1>Advisees</h1>
+<% if (!list.length) { %><p class="muted">No students are assigned to you.</p><% } else { %>
+<div class="scroll"><table><thead><tr><th>ID</th><th>Name</th><th>Programme</th><th>Status</th><th>Phone</th><th class="n">Unpaid dues</th><th></th></tr></thead>
+<tbody><% for (const s of list) { %><tr><td><%= s.login_id %></td><td><%= s.name %></td><td><%= s.programme %>, <%= s.term_label %> <%= s.current_term %></td><td><%= s.status %></td><td><%= s.phone || '-' %></td><td class="n"><%= money(s.unpaid) %></td><td><a href="/teacher/advisees/<%= s.user_id %>">Results</a></td></tr><% } %></tbody></table></div><% } %>
+<%- include('../partials/bottom') %>

@@ -1,0 +1,11 @@
+<%- include('../partials/top', { title: 'Add students' }) %>
+<h1>Add students</h1>
+<% if (!programmes.length) { %><p class="flash warn">Add a programme under <a href="/admin/setup">Setup</a> first.</p><% } %>
+<section><h2>One student</h2><form method="post" class="grid"><%- include('../partials/csrf') %>
+  <label>Student ID <input name="login_id" required maxlength="20" pattern="[A-Za-z0-9\-]{3,20}"></label><label>Name <input name="name" required maxlength="120"></label>
+  <label>Programme <select name="programme_id" required><% for (const p of programmes) { %><option value="<%= p.id %>"><%= p.name %></option><% } %></select></label>
+  <%- include('../partials/placement', { s: {} }) %><div class="wide"><button>Add student</button></div></form></section>
+<section><h2>Many students from a CSV file</h2>
+<p>Columns: <code>student_id,name,session,programme,advisor_id,hall</code>. The last two can be empty. Use the exact programme and hall names, and the teacher ID for the advisor. At most 300 rows at a time.</p>
+<form method="post" action="/admin/students/import" class="stack"><%- include('../partials/csrf') %><label>File <input type="file" accept=".csv,text/csv" data-fill="csv"></label><label>Or paste the rows <textarea id="csv" name="csv" rows="6" required></textarea></label><button>Import</button></form></section>
+<%- include('../partials/bottom') %>

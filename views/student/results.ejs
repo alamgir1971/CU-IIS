@@ -1,0 +1,16 @@
+<%- include('../partials/top', { title: 'Results' }) %>
+<div class="heading"><h1>Results</h1><button type="button" class="second" data-print>Print</button></div>
+<p class="lead"><%= student.name %>, <%= student.login_id %><br><%= student.programme %>, session <%= student.session %></p>
+<% if (!record.terms.length) { %><p class="muted">No results are published yet.</p><% } else { %>
+<dl class="figures"><div><dt>CGPA</dt><dd><%= fixed(record.cgpa) %></dd></div><div><dt>Credits earned</dt><dd><%= record.earned %></dd></div></dl>
+<% for (const t of record.terms) { %>
+<section class="keep"><h2><%= student.term_label %> <%= t.term %></h2>
+<div class="scroll"><table>
+  <thead><tr><th>Code</th><th>Title</th><th>Taken in</th><th class="n">Credit</th><th class="n">Grade</th><th class="n">Point</th></tr></thead>
+  <tbody><% for (const c of t.courses) { %><tr><td><%= c.code %></td><td><%= c.title %><%= c.in_term_gpa ? '' : ' (CGPA only)' %></td><td><%= c.period %><%= c.kind === 'regular' ? '' : `, ${c.kind}` %></td><td class="n"><%= c.credit %></td><td class="n"><b><%= c.letter %></b></td><td class="n"><%= fixed(c.point) %></td></tr><% } %></tbody>
+  <tfoot><tr><th colspan="3">GPA</th><td class="n"><%= t.credits %></td><td></td><td class="n"><b><%= fixed(t.gpa) %></b></td></tr></tfoot>
+</table></div></section>
+<% } %>
+<p class="muted">The best attempt counts when a course is taken more than once. This page is for information and is not an official transcript.</p>
+<% } %>
+<%- include('../partials/bottom') %>

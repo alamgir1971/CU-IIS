@@ -1,0 +1,9 @@
+<%- include('../partials/top', { title: 'My courses' }) %>
+<h1><%= teacher.name %></h1><p class="lead"><%= teacher.designation %>, <%= teacher.department %></p>
+<% if (waiting) { %><p class="flash warn"><a href="/teacher/approvals"><%= waiting %> request<%= waiting == 1 ? '' : 's' %> waiting for your approval</a></p><% } %>
+<section><h2>Courses</h2>
+<% if (!courses.length) { %><p class="muted">No courses are assigned to you.</p><% } else { %>
+<div class="scroll"><table><thead><tr><th>Code</th><th>Title</th><th>Programme</th><th>Period</th><th class="n">Students</th><th>Marks</th></tr></thead>
+<tbody><% for (const c of courses) { %><tr><td><a href="/teacher/courses/<%= c.id %>"><%= c.code %></a></td><td><%= c.title %></td><td><%= c.programme %>, <%= c.term_label %> <%= c.term %></td><td><%= c.period %></td><td class="n"><%= c.students || 0 %></td><td><span class="tag <%= c.status %>"><%= c.status === 'open' ? 'to enter' : c.status %></span></td></tr><% } %></tbody></table></div><% } %></section>
+<%- include('../partials/notices', { notices }) %>
+<%- include('../partials/bottom') %>

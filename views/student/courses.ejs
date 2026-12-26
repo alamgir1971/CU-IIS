@@ -1,0 +1,30 @@
+<%- include('../partials/top', { title: 'Courses' }) %>
+<h1>Courses</h1>
+<% if (!period) { %><p class="muted">No academic period has started.</p><% } else { %>
+<p class="lead"><%= period.name %>. Registration is <%= period.registration_open ? 'open' : 'closed' %>.</p>
+<section><h2>Your registrations</h2>
+<% if (!mine.length) { %><p class="muted">You have not registered for any course in this period.</p><% } else { %>
+<div class="scroll"><table>
+  <thead><tr><th>Code</th><th>Title</th><th class="n">Credit</th><th>Teacher</th><th>Type</th><th class="n">Attendance</th><th>Status</th><th></th></tr></thead>
+  <tbody><% for (const r of mine) { %><tr>
+    <td><%= r.code %></td><td><%= r.title %></td><td class="n"><%= r.credit %></td><td><%= r.teacher %></td><td><%= r.kind %></td>
+    <td class="n"><%= r.attendance_pct === null ? '-' : r.attendance_pct + '%' %></td><td><span class="tag <%= r.status %>"><%= r.status %></span></td>
+    <td><% if (r.status === 'pending' && period.registration_open) { %><form method="post" action="/student/courses/withdraw"><%- include('../partials/csrf') %><input type="hidden" name="id" value="<%= r.id %>"><button class="plain" aria-label="Withdraw <%= r.code %>">Withdraw</button></form><% } %></td>
+  </tr><% } %></tbody>
+</table></div>
+<% if (average !== null) { %><p>Average attendance: <b><%= average.toFixed(1) %>%</b> <span class="tag <%= standing.tone %>"><%= standing.label %></span></p><% } %>
+<% } %></section>
+<% if (open) { %>
+<section><h2>Available courses</h2>
+<% if (!available.length) { %><p class="muted">There are no more courses to register for.</p><% } else { %>
+<form method="post"><%- include('../partials/csrf') %>
+<div class="scroll"><table>
+  <thead><tr><th><span class="sr">Choose</span></th><th>Code</th><th>Title</th><th class="n"><%= student.term_label %></th><th class="n">Credit</th><th>Teacher</th><th>Type</th></tr></thead>
+  <tbody><% for (const c of available) { %><tr>
+    <td><input type="checkbox" name="offering" value="<%= c.offering_id %>" aria-label="<%= c.code %>" <%= c.kind === 'regular' && c.term === student.current_term ? 'checked' : '' %>></td>
+    <td><%= c.code %></td><td><%= c.title %></td><td class="n"><%= c.term %></td><td class="n"><%= c.credit %></td><td><%= c.teacher %></td>
+    <td><%= c.kind %><%= c.previous ? ` (now ${c.previous})` : '' %></td>
+  </tr><% } %></tbody>
+</table></div><button>Send to advisor</button></form>
+<% } %></section><% } %><% } %>
+<%- include('../partials/bottom') %>

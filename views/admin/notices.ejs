@@ -1,0 +1,5 @@
+<%- include('../partials/top', { title: 'Notices' }) %>
+<h1>Notices</h1>
+<form method="post" class="stack"><%- include('../partials/csrf') %><label>Title <input name="title" required maxlength="160"></label><label>Notice <textarea name="body" rows="5" required maxlength="5000"></textarea></label><label>Who sees it <select name="audience"><option value="everyone">Everyone, and the sign-in page</option><option value="students">Students</option><option value="teachers">Teachers</option></select></label><button>Post notice</button></form>
+<section><h2>Posted</h2><% for (const n of list) { %><article class="notice"><h3><%= n.title %></h3><time><%= day(n.created_at) %>, <%= n.audience %></time><p><%= n.body %></p><form method="post" action="/admin/notices/delete" data-confirm="Delete this notice?"><%- include('../partials/csrf') %><input type="hidden" name="id" value="<%= n.id %>"><button class="plain">Delete</button></form></article><% } %></section>
+<%- include('../partials/bottom') %>

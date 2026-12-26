@@ -1,0 +1,13 @@
+<%- include('../partials/top', { title: student.name }) %>
+<h1><%= student.name %></h1><p class="lead"><%= student.login_id %>, <%= student.programme %>. CGPA <%= fixed(record.cgpa) %>, <%= record.earned %> credits earned. <a href="/admin/students/<%= student.user_id %>/transcript">See results</a></p>
+<form method="post" action="/admin/students/<%= student.user_id %>" class="grid"><%- include('../partials/csrf') %>
+  <label>Name <input name="name" required maxlength="120" value="<%= student.name %>"></label>
+  <%- include('../partials/placement', { s: student }) %>
+  <label><%= student.term_label %> <input type="number" name="current_term" min="1" max="<%= student.total_terms %>" required value="<%= student.current_term %>"></label>
+  <label>Status <select name="status"><% for (const v of ['active','graduated','dropped']) { %><option <%= v === student.status ? 'selected' : '' %>><%= v %></option><% } %></select></label>
+  <div class="wide"><button>Save student</button></div></form>
+<div class="split"><section><h2>Contact</h2><dl class="facts"><dt>Phone</dt><dd><%= student.phone || '-' %></dd><dt>Email</dt><dd><%= student.email || '-' %></dd><dt>Guardian's phone</dt><dd><%= student.guardian_phone || '-' %></dd><dt>Father</dt><dd><%= student.father_name || '-' %></dd><dt>Mother</dt><dd><%= student.mother_name || '-' %></dd><dt>Date of birth</dt><dd><%= day(student.date_of_birth) %></dd><dt>Blood group</dt><dd><%= student.blood_group || '-' %></dd><dt>Address</dt><dd><%= student.address || '-' %></dd></dl></section>
+<section><h2>Dues</h2><% if (!dues.length) { %><p class="muted">None.</p><% } %><ul class="feed"><% for (const d of dues) { %><li><span><%= d.title %>, <%= money(d.amount) %></span><time><%= d.paid_at ? 'paid' : 'unpaid' %></time></li><% } %></ul></section></div>
+<section><h2>Login</h2><div class="buttons"><form method="post" action="/admin/accounts/<%= student.user_id %>/reset" data-confirm="Reset this password?"><%- include('../partials/csrf') %><button class="second">Reset password</button></form>
+<form method="post" action="/admin/accounts/<%= student.user_id %>/active"><%- include('../partials/csrf') %><input type="hidden" name="active" value="<%= student.active ? '0' : '1' %>"><button class="second"><%= student.active ? 'Disable login' : 'Enable login' %></button></form></div></section>
+<%- include('../partials/bottom') %>

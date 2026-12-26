@@ -1,0 +1,11 @@
+<form class="row" method="get">
+  <label>Programme
+    <select name="programme" data-autosubmit><% for (const p of programmes) { %><option value="<%= p.id %>" <%= programme && p.id === programme.id ? 'selected' : '' %>><%= p.name %></option><% } %></select>
+  </label>
+  <% if (typeof term !== 'undefined' && programme) { %>
+  <label><%= programme.term_label %>
+    <select name="term" data-autosubmit><% for (let i = 1; i <= programme.total_terms; i++) { %><option <%= i === term ? 'selected' : '' %>><%= i %></option><% } %></select>
+  </label>
+  <% } %>
+  <button class="second">Show</button>
+</form>

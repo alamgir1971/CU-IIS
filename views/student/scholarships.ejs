@@ -1,0 +1,13 @@
+<%- include('../partials/top', { title: 'Scholarships' }) %>
+<h1>Scholarships</h1>
+<% if (!list.length) { %><p class="muted">No scholarships are offered now.</p><% } %>
+<% for (const s of list) { %>
+<section class="item"><h2><%= s.title %></h2>
+  <p><%= s.description %></p><p><b><%= money(s.amount) %></b>, apply by <%= day(s.deadline) %></p>
+  <% if (s.status) { %><p>Your application: <span class="tag <%= s.status %>"><%= s.status === 'pending' ? 'with your advisor' : s.status === 'recommended' ? 'with the administration' : s.status %></span></p>
+  <% } else if (s.open) { %>
+  <form method="post" class="stack"><%- include('../partials/csrf') %><input type="hidden" name="scholarship_id" value="<%= s.id %>">
+    <label>Why are you applying? <textarea name="statement" rows="4" maxlength="1500" required></textarea></label><button>Apply</button></form>
+  <% } else { %><p class="muted">Closed.</p><% } %>
+</section><% } %>
+<%- include('../partials/bottom') %>

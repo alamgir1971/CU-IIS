@@ -1,0 +1,8 @@
+<%- include('../partials/top', { title: 'Students' }) %>
+<div class="heading"><h1>Students</h1><a class="button" href="/admin/students/new">Add students</a></div>
+<form class="row" method="get"><label>Name or ID <input name="search" value="<%= search %>"></label><label>Programme <select name="programme"><option value="">All</option><% for (const p of programmes) { %><option value="<%= p.id %>" <%= p.id === programme ? 'selected' : '' %>><%= p.name %></option><% } %></select></label><button class="second">Search</button></form>
+<p class="muted"><%= n %> student<%= n === 1 ? '' : 's' %></p>
+<div class="scroll"><table><thead><tr><th>ID</th><th>Name</th><th>Programme</th><th>Session</th><th>Advisor</th><th>Status</th></tr></thead><tbody><% for (const s of list) { %><tr><td><a href="/admin/students/<%= s.user_id %>"><%= s.login_id %></a></td><td><%= s.name %></td><td><%= s.programme %>, <%= s.term_label %> <%= s.current_term %></td><td><%= s.session %></td><td><%= s.advisor || 'None' %></td><td><%= s.status %><%= s.active ? '' : ', login disabled' %></td></tr><% } %></tbody></table></div>
+<% const link = (p) => `?${new URLSearchParams({ search, programme: programme || '', page: p })}`; %>
+<% if (pages > 1) { %><p class="buttons"><% if (page > 1) { %><a href="<%= link(page - 1) %>">Previous</a><% } %> Page <%= page %> of <%= pages %> <% if (page < pages) { %><a href="<%= link(page + 1) %>">Next</a><% } %></p><% } %>
+<%- include('../partials/bottom') %>

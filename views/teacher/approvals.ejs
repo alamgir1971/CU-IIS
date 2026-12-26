@@ -1,0 +1,16 @@
+<%- include('../partials/top', { title: 'Approvals' }) %>
+<h1>Approvals</h1>
+<section><h2>Course registration</h2>
+<% if (!students.length) { %><p class="muted">No registrations are waiting.</p><% } %>
+<% for (const s of students) { %><form method="post" action="/teacher/approvals/courses" class="item"><%- include('../partials/csrf') %>
+  <h3><%= s.name %> (<%= s.login_id %>)</h3><p><%= s.term_label %> <%= s.current_term %>, <%= s.courses.reduce((n, c) => n + c.credit, 0) %> credits requested<% if (s.unpaid) { %>, unpaid dues <%= money(s.unpaid) %><% } %></p>
+  <% for (const c of s.courses) { %><label class="check"><input type="checkbox" name="registration" value="<%= c.id %>" checked> <%= c.code %> <%= c.title %> (<%= c.credit %> credit, <%= c.kind %>)</label><% } %>
+  <p class="buttons"><button name="decision" value="approved">Approve chosen</button><button name="decision" value="rejected" class="second">Reject chosen</button></p></form><% } %>
+</section>
+<section><h2>Scholarship applications</h2>
+<% if (!applications.length) { %><p class="muted">No applications are waiting.</p><% } %>
+<% for (const a of applications) { %><form method="post" action="/teacher/approvals/scholarship" class="item"><%- include('../partials/csrf') %><input type="hidden" name="id" value="<%= a.id %>">
+  <h3><%= a.title %></h3><p><%= a.name %> (<%= a.login_id %>), CGPA <%= fixed(a.cgpa) %></p><blockquote><%= a.statement %></blockquote>
+  <p class="buttons"><button name="decision" value="recommended">Recommend</button><button name="decision" value="rejected" class="second">Reject</button></p></form><% } %>
+</section>
+<%- include('../partials/bottom') %>

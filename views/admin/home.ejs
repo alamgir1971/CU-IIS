@@ -1,0 +1,10 @@
+<%- include('../partials/top', { title: 'Overview' }) %>
+<h1>Overview</h1>
+<p class="lead"><% if (period) { %><%= period.name %>. Registration is <%= period.registration_open ? 'open' : 'closed' %>.<% } else { %>No academic period has started. <a href="/admin/periods">Start one</a><% } %></p>
+<dl class="figures">
+  <div><dt>Active students</dt><dd><a href="/admin/students"><%= counts.students %></a></dd></div><div><dt>Teachers</dt><dd><a href="/admin/teachers"><%= counts.teachers %></a></dd></div>
+  <div><dt>Results to publish</dt><dd><a href="/admin/results"><%= counts.results %></a></dd></div><div><dt>Scholarships to decide</dt><dd><a href="/admin/scholarships"><%= counts.scholarships %></a></dd></div>
+  <div><dt>Unpaid dues</dt><dd><a href="/admin/dues"><%= money(counts.unpaid) %></a></dd></div></dl>
+<div class="split"><section><h2>Students by programme</h2><div class="scroll"><table><thead><tr><th>Programme</th><th>Stage</th><th class="n">Students</th></tr></thead><tbody><% for (const p of byProgramme) { %><tr><td><%= p.name %></td><td><%= p.term_label %> <%= p.term %></td><td class="n"><%= p.n %></td></tr><% } %></tbody></table></div></section>
+<section><h2>Recent activity</h2><ul class="feed"><% for (const l of logs) { %><li><span><%= l.action %></span><time><%= l.login_id %>, <%= day(l.created_at) %></time></li><% } %></ul></section></div>
+<%- include('../partials/bottom') %>

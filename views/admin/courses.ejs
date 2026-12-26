@@ -1,0 +1,13 @@
+<%- include('../partials/top', { title: 'Courses' }) %>
+<h1>Courses</h1>
+<% if (!programme) { %><p class="flash warn">Add a programme under <a href="/admin/setup">Setup</a> first.</p><% } else { %>
+<%- include('../partials/pickprogramme', { programmes, programme }) %>
+<% const c = edit || { compulsory: 1, in_term_gpa: 1, ca_max: 30, exam_max: 70 }; %>
+<details class="item" <%= edit ? 'open' : '' %>><summary><%= edit ? `Edit ${edit.code}` : 'Add a course' %></summary><form method="post" action="/admin/courses" class="grid"><%- include('../partials/csrf') %><input type="hidden" name="programme_id" value="<%= programme.id %>"><input type="hidden" name="id" value="<%= c.id || '' %>">
+  <label>Code <input name="code" required maxlength="20" value="<%= c.code || '' %>"></label><label>Title <input name="title" required maxlength="160" value="<%= c.title || '' %>"></label>
+  <label><%= programme.term_label %> <input type="number" name="term" min="1" max="<%= programme.total_terms %>" required value="<%= c.term || '' %>"></label><label>Credit <input type="number" step="0.25" min="0.25" max="20" name="credit" required value="<%= c.credit || '' %>"></label>
+  <label>Class marks <input type="number" step="any" min="0" name="ca_max" required value="<%= c.ca_max %>"></label><label>Exam marks <input type="number" step="any" min="0" name="exam_max" required value="<%= c.exam_max %>"></label>
+  <label class="check"><input type="checkbox" name="compulsory" value="1" <%= c.compulsory ? 'checked' : '' %>> Compulsory</label><label class="check"><input type="checkbox" name="in_term_gpa" value="1" <%= c.in_term_gpa ? 'checked' : '' %>> Counts in the <%= programme.term_label.toLowerCase() %> GPA</label>
+  <div class="wide"><button>Save course</button></div></form></details>
+<% if (!list.length) { %><p class="muted">No courses yet.</p><% } else { %><div class="scroll"><table><thead><tr><th class="n"><%= programme.term_label %></th><th>Code</th><th>Title</th><th class="n">Credit</th><th class="n">Class marks</th><th class="n">Exam marks</th><th>Notes</th><th></th></tr></thead><tbody><% for (const x of list) { %><tr><td class="n"><%= x.term %></td><td><%= x.code %></td><td><%= x.title %></td><td class="n"><%= x.credit %></td><td class="n"><%= x.ca_max %></td><td class="n"><%= x.exam_max %></td><td><%= [x.compulsory ? '' : 'Optional', x.in_term_gpa ? '' : 'CGPA only'].filter(Boolean).join(', ') %></td><td><a href="?programme=<%= programme.id %>&edit=<%= x.id %>">Edit</a></td></tr><% } %></tbody></table></div><% } %><% } %>
+<%- include('../partials/bottom') %>

@@ -1,0 +1,7 @@
+<section>
+  <h2>Notices</h2>
+  <% if (!notices.length) { %><p class="muted">No notices.</p><% } %>
+  <% for (const n of notices) { %>
+  <article class="notice"><h3><%= n.title %></h3><time><%= day(n.created_at) %></time><p><%= n.body %></p></article>
+  <% } %>
+</section>

@@ -1,0 +1,4 @@
+<%- include('../partials/top', { title: 'Results' }) %>
+<h1>Results</h1><p>Students see a result only after you publish it.</p>
+<% if (!list.length) { %><p class="muted">No courses are offered yet.</p><% } else { %><div class="scroll"><table><thead><tr><th>Code</th><th>Title</th><th>Programme</th><th>Period</th><th>Teacher</th><th class="n">Students</th><th class="n">F or X</th><th>Status</th></tr></thead><tbody><% for (const o of list) { %><tr><td><a href="/admin/results/<%= o.id %>"><%= o.code %></a></td><td><%= o.title %></td><td><%= o.programme %></td><td><%= o.period %></td><td><%= o.teacher %></td><td class="n"><%= o.students || 0 %></td><td class="n"><%= o.status === 'open' ? '-' : o.failed || 0 %></td><td><span class="tag <%= o.status %>"><%= o.status === 'open' ? 'with teacher' : o.status %></span></td></tr><% } %></tbody></table></div><% } %>
+<%- include('../partials/bottom') %>

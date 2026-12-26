@@ -1,0 +1,10 @@
+<%- include('../partials/top', { title: 'Promotion' }) %>
+<h1>Promotion</h1>
+<% if (!programme) { %><p class="flash warn">Add a programme under <a href="/admin/setup">Setup</a> first.</p><% } else { %>
+<%- include('../partials/pickprogramme', { programmes, programme, term }) %>
+<p>Promotion needs a GPA of at least <%= fixed(programme.promotion_gpa) %>. The degree needs a CGPA of at least <%= fixed(programme.degree_cgpa) %>.</p>
+<% if (!list.length) { %><p class="muted">No active students in this <%= programme.term_label.toLowerCase() %>.</p><% } else { %><form method="post"><%- include('../partials/csrf') %><input type="hidden" name="programme_id" value="<%= programme.id %>"><input type="hidden" name="term" value="<%= term %>">
+<% const ready = (s) => s.action === 'promote' || s.action === 'graduate'; const names = { promote: 'Promote', graduate: 'Graduate', hold: 'Hold', wait: 'Waiting' }; %>
+<div class="scroll"><table><thead><tr><th><span class="sr">Choose</span></th><th>ID</th><th>Name</th><th class="n">GPA</th><th class="n">CGPA</th><th>Outcome</th><th>Reason</th></tr></thead><tbody><% for (const s of list) { %><tr><td><input type="checkbox" name="student" value="<%= s.user_id %>" aria-label="<%= s.login_id %>" <%= ready(s) ? 'checked' : 'disabled' %>></td><td><%= s.login_id %></td><td><%= s.name %></td><td class="n"><%= fixed(s.termGpa) %></td><td class="n"><%= fixed(s.cgpa) %></td><td><span class="tag <%= ready(s) ? 'good' : s.action === 'hold' ? 'bad' : 'muted' %>"><%= names[s.action] %></span></td><td><%= s.reason %></td></tr><% } %></tbody></table></div>
+<button <%= list.some(ready) ? '' : 'disabled' %>>Apply to chosen students</button></form><% } %><% } %>
+<%- include('../partials/bottom') %>

@@ -1,0 +1,10 @@
+<%- include('../partials/top', { title: 'Dues' }) %>
+<h1>Dues</h1>
+<% if (!dues.length) { %><p class="muted">You have no dues.</p><% } else { %>
+<div class="scroll"><table>
+  <thead><tr><th class="n">No.</th><th>For</th><th class="n">Amount</th><th>Last date</th><th>Status</th><th>Receipt</th></tr></thead>
+  <tbody><% for (const d of dues) { %><tr><td class="n"><%= d.id %></td><td><%= d.title %></td><td class="n"><%= money(d.amount) %></td><td><%= day(d.due_date) %></td>
+    <td><span class="tag <%= d.paid_at ? 'good' : 'warn' %>"><%= d.paid_at ? `Paid ${day(d.paid_at)}` : 'Unpaid' %></span></td><td><%= d.receipt_no || '-' %></td></tr><% } %></tbody>
+</table></div>
+<p class="muted">Quote the due number when you pay. The office marks it paid after receiving your receipt.</p><% } %>
+<%- include('../partials/bottom') %>

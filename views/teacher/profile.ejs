@@ -1,0 +1,8 @@
+<%- include('../partials/top', { title: 'Profile' }) %>
+<h1>Profile</h1><p>Your advisees can see your phone and email.</p>
+<form method="post" class="stack narrow"><%- include('../partials/csrf') %>
+  <label>Phone <input name="phone" type="tel" maxlength="20" value="<%= teacher.phone || '' %>"></label>
+  <label>Email <input name="email" type="email" maxlength="120" value="<%= teacher.email || '' %>"></label>
+  <label>Address <input name="address" maxlength="255" value="<%= teacher.address || '' %>"></label>
+  <button>Save profile</button></form>
+<%- include('../partials/bottom') %>

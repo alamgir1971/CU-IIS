@@ -1,0 +1,16 @@
+<%- include('../partials/top', { title: 'Profile' }) %>
+<h1>Profile</h1>
+<p>Your name, programme, hall and advisor are kept by the administration. Contact your department office to correct them.</p>
+<form method="post" class="grid">
+  <%- include('../partials/csrf') %>
+  <label>Father's name <input name="father_name" maxlength="120" value="<%= student.father_name || '' %>"></label>
+  <label>Mother's name <input name="mother_name" maxlength="120" value="<%= student.mother_name || '' %>"></label>
+  <label>Date of birth <input type="date" name="date_of_birth" value="<%= student.date_of_birth || '' %>"></label>
+  <label>Blood group <select name="blood_group"><option value=""></option><% for (const g of ['A+','A-','B+','B-','AB+','AB-','O+','O-']) { %><option <%= g === student.blood_group ? 'selected' : '' %>><%= g %></option><% } %></select></label>
+  <label>Phone <input name="phone" type="tel" maxlength="20" value="<%= student.phone || '' %>"></label>
+  <label>Guardian's phone <input name="guardian_phone" type="tel" maxlength="20" value="<%= student.guardian_phone || '' %>"></label>
+  <label>Email <input name="email" type="email" maxlength="120" value="<%= student.email || '' %>"></label>
+  <label class="wide">Address <input name="address" maxlength="255" value="<%= student.address || '' %>"></label>
+  <div class="wide"><button>Save profile</button></div>
+</form>
+<%- include('../partials/bottom') %>

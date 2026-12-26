@@ -1,0 +1,7 @@
+<%- include('partials/top', { title: 'Notifications' }) %>
+<h1>Notifications</h1>
+<% if (!items.length) { %><p class="muted">Nothing yet. Decisions about your courses, results and dues will appear here.</p><% } %>
+<ul class="feed"><% for (const i of items) { %>
+  <li class="<%= i.read_at ? '' : 'new' %>"><a href="<%= i.link || '/' %>"><%= i.message %></a><time><%= day(i.created_at) %></time></li>
+<% } %></ul>
+<%- include('partials/bottom') %>

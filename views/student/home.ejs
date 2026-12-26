@@ -1,0 +1,21 @@
+<%- include('../partials/top', { title: 'Home' }) %>
+<h1><%= student.name %></h1>
+<p class="lead"><%= student.login_id %>, <%= student.programme %>, <%= student.term_label %> <%= student.current_term %></p>
+<dl class="figures">
+  <div><dt>CGPA</dt><dd><%= fixed(record.cgpa) %></dd></div>
+  <div><dt>Credits earned</dt><dd><%= record.earned %></dd></div>
+  <div><dt>Unpaid dues</dt><dd><%= money(dues.total) %></dd></div>
+</dl>
+<% if (student.status !== 'active') { %><p class="flash good">Status: <%= student.status %></p><% } %>
+<% if (period && student.status === 'active') { %><p><b><%= period.name %>:</b> <% if (period.registration_open) { %>course registration is open. <a href="/student/courses">Register for courses</a><% } else { %>course registration is closed.<% } %></p><% } %>
+<div class="split">
+  <%- include('../partials/notices', { notices }) %>
+  <section><h2>Your details</h2>
+    <dl class="facts">
+      <dt>Department</dt><dd><%= student.department %></dd><dt>Faculty</dt><dd><%= student.faculty %></dd><dt>Session</dt><dd><%= student.session %></dd>
+      <dt>Hall</dt><dd><%= student.hall ? `${student.hall} (${student.residency})` : '-' %></dd>
+      <dt>Advisor</dt><dd><% if (student.advisor) { %><%= student.advisor %>, <%= student.advisor_designation %><% if (student.advisor_email) { %><br><a href="mailto:<%= student.advisor_email %>"><%= student.advisor_email %></a><% } %><% if (student.advisor_phone) { %><br><%= student.advisor_phone %><% } %><% } else { %>Not assigned<% } %></dd>
+    </dl>
+  </section>
+</div>
+<%- include('../partials/bottom') %>
