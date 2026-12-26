@@ -40,7 +40,14 @@ async function tx(fn) {
 const notify = (userId, message, link, conn) =>
   q('INSERT INTO notifications (user_id, message, link) VALUES (?,?,?)', [userId, message.slice(0, 300), link], conn);
 
+// Tells everyone who handles this kind of work: the examination office, or the office of one hall.
+async function notifyOffice(office, hallId, message, link, conn) {
+  const people = await q(
+    'SELECT u.id FROM officers o JOIN users u ON u.id = o.user_id WHERE u.active AND o.office = ? AND o.hall_id <=> ?', [office, hallId], conn);
+  for (const p of people) await notify(p.id, message, link, conn);
+}
+
 const audit = (userId, action, conn) =>
   q('INSERT INTO audit_log (user_id, action) VALUES (?,?)', [userId, action.slice(0, 300)], conn);
 
-module.exports = { config, pool, q, one, tx, notify, audit };
+module.exports = { config, pool, q, one, tx, notify, notifyOffice, audit };

@@ -1,4 +1,4 @@
 <label>Session <input name="session" required placeholder="2025-26" pattern="\d{4}-\d{2}(\d{2})?" value="<%= s.session || '' %>"></label>
 <label>Advisor <select name="advisor_id"><option value="">None</option><% for (const t of teachers) { %><option value="<%= t.user_id %>" <%= t.user_id === s.advisor_id ? 'selected' : '' %>><%= t.name %>, <%= t.department %></option><% } %></select></label>
-<label>Hall <select name="hall_id"><option value="">None</option><% for (const h of halls) { %><option value="<%= h.id %>" <%= h.id === s.hall_id ? 'selected' : '' %>><%= h.name %></option><% } %></select></label>
-<label>Residency <select name="residency"><option value="attached">Attached</option><option value="resident" <%= s.residency === 'resident' ? 'selected' : '' %>>Resident</option></select></label>
+<label>Hall <select name="hall_id" <%= user.role === 'officer' && s.residency === 'resident' ? 'disabled' : '' %>><option value="">None</option><% for (const h of halls) { %><option value="<%= h.id %>" <%= h.id === s.hall_id ? 'selected' : '' %>><%= h.name %></option><% } %></select></label>
+<% if (user.role === 'admin') { %><label>Residency <select name="residency"><option value="attached">Attached</option><option value="resident" <%= s.residency === 'resident' ? 'selected' : '' %>>Resident</option></select></label><% } %>

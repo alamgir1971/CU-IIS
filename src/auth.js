@@ -36,8 +36,9 @@ async function loadUser(req, res, next) {
   let claims;
   try { claims = jwt.verify(req.cookies.session || '', SECRET, { algorithms: ['HS256'] }); } catch { return next(); }
   const user = await one(
-    `SELECT u.*, COALESCE(s.name, t.name, 'Administrator') name FROM users u
-       LEFT JOIN students s ON s.user_id = u.id LEFT JOIN teachers t ON t.user_id = u.id WHERE u.id = ?`, [claims.sub]);
+    `SELECT u.*, COALESCE(s.name, t.name, o.name, 'Administrator') name, o.office, o.department_id, o.hall_id FROM users u
+       LEFT JOIN students s ON s.user_id = u.id LEFT JOIN teachers t ON t.user_id = u.id
+       LEFT JOIN officers o ON o.user_id = u.id WHERE u.id = ?`, [claims.sub]);
   if (user && user.active && user.token_version === claims.v) {
     req.user = user;
     req.csrf = claims.csrf;
@@ -45,11 +46,12 @@ async function loadUser(req, res, next) {
   next();
 }
 
-function requireRole(role) {
+// allowed decides from the signed-in user and the request.
+function requireAccess(allowed) {
   return (req, res, next) => {
     if (!req.user) return res.redirect('/login');
     if (req.user.must_change_password) return res.redirect('/password');
-    if (req.user.role !== role) return res.status(403).render('error', { title: 'Not allowed', message: 'Your account cannot open this page.' });
+    if (!allowed(req.user, req)) return res.status(403).render('error', { title: 'Not allowed', message: 'Your account cannot open this page.' });
     next();
   };
 }
@@ -60,4 +62,4 @@ function checkCsrf(req, res, next) {
   res.status(403).render('error', { title: 'Form expired', message: 'Go back, reload the page and send the form again.' });
 }
 
-module.exports = { cookieOptions, hashPassword, temporaryPassword, startSession, checkLogin, loadUser, requireRole, checkCsrf };
+module.exports = { cookieOptions, hashPassword, temporaryPassword, startSession, checkLogin, loadUser, requireAccess, checkCsrf };

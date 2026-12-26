@@ -3,8 +3,8 @@
 <form method="post" action="/admin/students/<%= student.user_id %>" class="grid"><%- include('../partials/csrf') %>
   <label>Name <input name="name" required maxlength="120" value="<%= student.name %>"></label>
   <%- include('../partials/placement', { s: student }) %>
-  <label><%= student.term_label %> <input type="number" name="current_term" min="1" max="<%= student.total_terms %>" required value="<%= student.current_term %>"></label>
-  <label>Status <select name="status"><% for (const v of ['active','graduated','dropped']) { %><option <%= v === student.status ? 'selected' : '' %>><%= v %></option><% } %></select></label>
+  <% if (user.role === 'admin') { %><label><%= student.term_label %> <input type="number" name="current_term" min="1" max="<%= student.total_terms %>" required value="<%= student.current_term %>"></label>
+  <label>Status <select name="status"><% for (const v of ['active','graduated','dropped']) { %><option <%= v === student.status ? 'selected' : '' %>><%= v %></option><% } %></select></label><% } else { %><p class="wide muted"><%= student.term_label %> <%= student.current_term %>, <%= student.status %>, <%= student.residency %>. The examination office changes the first two through promotion, and the hall office gives seats.</p><% } %>
   <div class="wide"><button>Save student</button></div></form>
 <div class="split"><section><h2>Contact</h2><dl class="facts"><dt>Phone</dt><dd><%= student.phone || '-' %></dd><dt>Email</dt><dd><%= student.email || '-' %></dd><dt>Guardian's phone</dt><dd><%= student.guardian_phone || '-' %></dd><dt>Father</dt><dd><%= student.father_name || '-' %></dd><dt>Mother</dt><dd><%= student.mother_name || '-' %></dd><dt>Date of birth</dt><dd><%= day(student.date_of_birth) %></dd><dt>Blood group</dt><dd><%= student.blood_group || '-' %></dd><dt>Address</dt><dd><%= student.address || '-' %></dd></dl></section>
 <section><h2>Dues</h2><% if (!dues.length) { %><p class="muted">None.</p><% } %><ul class="feed"><% for (const d of dues) { %><li><span><%= d.title %>, <%= money(d.amount) %></span><time><%= d.paid_at ? 'paid' : 'unpaid' %></time></li><% } %></ul></section></div>

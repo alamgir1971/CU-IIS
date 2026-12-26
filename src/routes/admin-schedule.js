@@ -6,10 +6,12 @@ const { UserError, text, choice } = require('../input');
 
 const router = express.Router();
 const idOf = (value) => Number(value) || 0;
+// A department office plans only its own programmes.
+const deptOf = (req) => req.user.department_id || 0;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 async function pick(req) {
-  const programmes = await q('SELECT * FROM programmes ORDER BY name');
+  const programmes = await q('SELECT * FROM programmes WHERE ? IN (0, department_id) ORDER BY name', [deptOf(req)]);
   const programme = programmes.find((p) => p.id === idOf(req.query.programme)) || programmes[0];
   const term = Math.min(Math.max(Math.floor(idOf(req.query.term)) || 1, 1), programme ? programme.total_terms : 1);
   const period = await currentPeriod();
@@ -36,8 +38,8 @@ router.post('/routine', async (req, res) => {
     // Locking the period makes two people adding classes at once take turns, so clashes are not missed.
     const period = await one('SELECT id FROM periods WHERE is_current FOR UPDATE', [], conn);
     const o = period && await one(
-      `SELECT o.*, c.code, c.programme_id, c.term FROM offerings o JOIN courses c ON c.id = o.course_id WHERE o.id = ? AND o.period_id = ?`,
-      [idOf(b.offering_id), period.id], conn);
+      `SELECT o.*, c.code, c.programme_id, c.term FROM offerings o JOIN courses c ON c.id = o.course_id JOIN programmes p ON p.id = c.programme_id
+        WHERE o.id = ? AND o.period_id = ? AND ? IN (0, p.department_id)`, [idOf(b.offering_id), period.id, deptOf(req)], conn);
     if (!o) throw new UserError('Choose a course offered in the current period.');
     const [clash] = await getSlots(
       `rs.day = ? AND rs.starts < ? AND rs.ends > ? AND (rs.room = ? OR o.teacher_id = ? OR (c.programme_id = ? AND c.term = ?))`,
@@ -51,7 +53,7 @@ router.post('/routine', async (req, res) => {
   res.done(pageOf('routine', b), 'Class added.');
 });
 router.post('/routine/delete', async (req, res) => {
-  const s = await one('SELECT rs.*, c.code FROM routine_slots rs JOIN offerings o ON o.id = rs.offering_id JOIN courses c ON c.id = o.course_id WHERE rs.id = ?', [idOf(req.body.id)]);
+  const s = await one('SELECT rs.*, c.code FROM routine_slots rs JOIN offerings o ON o.id = rs.offering_id JOIN courses c ON c.id = o.course_id JOIN programmes p ON p.id = c.programme_id WHERE rs.id = ? AND ? IN (0, p.department_id)', [idOf(req.body.id), deptOf(req)]);
   if (!s) throw new UserError('This class is already removed.');
   await q('DELETE FROM routine_slots WHERE id = ?', [s.id]);
   await audit(req.user.id, `Removed ${s.code} from the routine: ${s.day} ${s.starts.slice(0, 5)}`);

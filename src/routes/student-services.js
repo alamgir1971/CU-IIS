@@ -1,6 +1,6 @@
 // Routine, admit card, registration slip, course materials, hall seat and document requests.
 const express = require('express');
-const { q, one, tx } = require('../db');
+const { q, one, tx, notifyOffice } = require('../db');
 const { WEEK, getSlots, getAdmitCard } = require('../records');
 const { UserError, text, number, choice } = require('../input');
 
@@ -40,6 +40,7 @@ router.post('/hall', async (req, res) => {
     if (s.residency === 'resident') throw new UserError('You already have a hall seat.');
     if (await one("SELECT id FROM seat_applications WHERE student_id = ? AND status = 'pending'", [s.user_id], conn)) throw new UserError('You already have an application waiting.');
     await q('INSERT INTO seat_applications (student_id, hall_id, family_income, reason) VALUES (?,?,?,?)', [s.user_id, s.hall_id, income, reason], conn);
+    await notifyOffice('hall', s.hall_id, `${s.name} (${req.user.login_id}) applied for a hall seat.`, '/admin/halls', conn);
   });
   res.done('/student/hall', 'Application sent.');
 });
@@ -57,6 +58,7 @@ router.post('/documents', async (req, res) => {
     if (kind === 'Degree certificate' && s.status !== 'graduated') throw new UserError('A degree certificate is available after you graduate.');
     if (await one("SELECT id FROM document_requests WHERE student_id = ? AND kind = ? AND status = 'pending'", [s.user_id, kind], conn)) throw new UserError(`You already asked for a ${kind.toLowerCase()}.`);
     await q('INSERT INTO document_requests (student_id, kind, purpose) VALUES (?,?,?)', [s.user_id, kind, purpose], conn);
+    await notifyOffice('exam', null, `${s.name} (${req.user.login_id}) asked for a ${kind.toLowerCase()}.`, '/admin/documents', conn);
   });
   res.done('/student/documents', 'Request sent.');
 });

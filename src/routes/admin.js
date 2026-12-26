@@ -2,24 +2,62 @@ const express = require('express');
 const { parse } = require('csv-parse/sync');
 const { q, one, tx, notify, audit } = require('../db');
 const { hashPassword, temporaryPassword } = require('../auth');
+const { LOGIN_ID, createUser } = require('../accounts');
 const { getStudent, getRecord, promotionStatus, currentPeriod, attendanceFeeTitle } = require('../records');
 const { attendanceStanding } = require('../grading');
 const { UserError, text, number, date, choice, ids } = require('../input');
 
 const router = express.Router();
-const LOGIN_ID = /^[A-Za-z0-9-]{3,20}$/;
 const PAGE = 50;
 const log = (req, action, conn) => audit(req.user.id, action, conn);
 const idOf = (value) => Number(value) || 0;
 
-const programmes = () => q('SELECT p.*, d.name department FROM programmes p JOIN departments d ON d.id = p.department_id ORDER BY p.name');
+// A department office sees and changes only its own department. Everyone else who gets this far has no such limit (0).
+const deptOf = (req) => req.user.department_id || 0;
+const programmes = (dept = 0) => q(
+  'SELECT p.*, d.name department FROM programmes p JOIN departments d ON d.id = p.department_id WHERE ? IN (0, p.department_id) ORDER BY p.name', [dept]);
+async function ownProgramme(req, id, conn) {
+  const p = await one('SELECT * FROM programmes WHERE id = ? AND ? IN (0, department_id)', [idOf(id), deptOf(req)], conn);
+  if (!p) throw new UserError('Choose one of your programmes.');
+  return p;
+}
+async function ownStudent(req) {
+  const s = await getStudent(idOf(req.params.id));
+  if (!s || (deptOf(req) && s.department_id !== deptOf(req))) throw new UserError('Student not found.');
+  return s;
+}
 const departments = () => q('SELECT d.*, f.name faculty FROM departments d JOIN faculties f ON f.id = d.faculty_id ORDER BY f.name, d.name');
-const teachers = () => q(
+const teachers = (dept = 0) => q(
   `SELECT t.*, u.login_id, u.active, d.name department FROM teachers t JOIN users u ON u.id = t.user_id
-     JOIN departments d ON d.id = t.department_id ORDER BY d.name, t.name`);
+     JOIN departments d ON d.id = t.department_id WHERE ? IN (0, t.department_id) ORDER BY d.name, t.name`, [dept]);
 const halls = () => q('SELECT * FROM halls ORDER BY name');
 
+// The start page of an office shows only the work waiting for it.
+async function officeTasks(req) {
+  const count = async (sql, params = []) => (await one(`SELECT COUNT(*) n ${sql}`, params)).n;
+  const dept = deptOf(req);
+  if (req.user.office === 'department') {
+    const mine = "FROM students s JOIN programmes p ON p.id = s.programme_id WHERE p.department_id = ? AND s.status = 'active'";
+    return [
+      ['Active students', await count(mine, [dept]), '/admin/students'], ['Students without an advisor', await count(`${mine} AND s.advisor_id IS NULL`, [dept]), '/admin/students'],
+      ['Courses offered now', await count('FROM offerings o JOIN periods pe ON pe.id = o.period_id AND pe.is_current JOIN courses c ON c.id = o.course_id JOIN programmes p ON p.id = c.programme_id WHERE p.department_id = ?', [dept]), '/admin/periods']];
+  }
+  if (req.user.office === 'hall') {
+    const residents = await count("FROM students WHERE hall_id = ? AND residency = 'resident' AND status = 'active'", [req.user.hall_id]);
+    const { seats } = await one('SELECT seats FROM halls WHERE id = ?', [req.user.hall_id]);
+    return [['Applications waiting', await count("FROM seat_applications WHERE hall_id = ? AND status = 'pending'", [req.user.hall_id]), '/admin/halls'], ['Residents', residents, '/admin/halls'], ['Vacant seats', Math.max(0, seats - residents), '/admin/halls']];
+  }
+  if (req.user.office === 'exam') {
+    return [['Results to publish', await count("FROM offerings WHERE status = 'submitted'"), '/admin/results'], ['Document requests', await count("FROM document_requests WHERE status IN ('pending','ready')"), '/admin/documents']];
+  }
+  return [['Unpaid dues', await count('FROM dues WHERE paid_at IS NULL'), '/admin/dues'], ['Paid today', await count('FROM dues WHERE DATE(paid_at) = CURDATE()'), '/admin/dues']];
+}
+
 router.get('/', async (req, res) => {
+  if (req.user.role === 'officer') {
+    const place = await one('SELECT d.name department, h.name hall FROM officers o LEFT JOIN departments d ON d.id = o.department_id LEFT JOIN halls h ON h.id = o.hall_id WHERE o.user_id = ?', [req.user.id]);
+    return res.render('admin/office-home', { place: place.department || place.hall, tasks: await officeTasks(req), period: await currentPeriod() });
+  }
   const counts = await one(
     `SELECT (SELECT COUNT(*) FROM students WHERE status = 'active') students, (SELECT COUNT(*) FROM teachers) teachers,
             (SELECT COUNT(*) FROM offerings WHERE status = 'submitted') results,
@@ -38,32 +76,30 @@ router.get('/students', async (req, res) => {
   const programme = idOf(req.query.programme);
   const page = Math.max(1, Math.floor(idOf(req.query.page)) || 1);
   const like = `%${search.replace(/[\\%_]/g, '\\$&')}%`;
-  const where = `WHERE (? = '' OR s.name LIKE ? OR u.login_id LIKE ?) AND (? = 0 OR s.programme_id = ?)`;
-  const params = [search, like, like, programme, programme];
+  const where = `WHERE (? = '' OR s.name LIKE ? OR u.login_id LIKE ?) AND (? = 0 OR s.programme_id = ?) AND ? IN (0, p.department_id)`;
+  const params = [search, like, like, programme, programme, deptOf(req)];
   const from = 'FROM students s JOIN users u ON u.id = s.user_id JOIN programmes p ON p.id = s.programme_id';
   const { n } = await one(`SELECT COUNT(*) n ${from} ${where}`, params);
   const list = await q(
     `SELECT s.*, u.login_id, u.active, p.name programme, p.term_label, t.name advisor ${from} LEFT JOIN teachers t ON t.user_id = s.advisor_id
       ${where} ORDER BY u.login_id LIMIT ? OFFSET ?`, [...params, PAGE, (page - 1) * PAGE]);
-  res.render('admin/students', { list, n, page, pages: Math.max(1, Math.ceil(n / PAGE)), search, programme, programmes: await programmes() });
+  res.render('admin/students', { list, n, page, pages: Math.max(1, Math.ceil(n / PAGE)), search, programme, programmes: await programmes(deptOf(req)) });
 });
-router.get('/students/new', async (req, res) => res.render('admin/student-new', { programmes: await programmes(), teachers: await teachers(), halls: await halls() }));
+router.get('/students/new', async (req, res) => res.render('admin/student-new', { programmes: await programmes(deptOf(req)), teachers: await teachers(), halls: await halls() }));
 
 const SESSION = /^\d{4}-\d{2}(\d{2})?$/;
-async function createUser(conn, loginId, role) {
-  const password = temporaryPassword();
-  const r = await q('INSERT INTO users (login_id, password_hash, role) VALUES (?,?,?)', [loginId, await hashPassword(password), role], conn);
-  return { id: r.insertId, password };
-}
 router.post('/students/new', async (req, res) => {
   const b = req.body;
   const loginId = text(b, 'login_id', { label: 'Student ID', required: true, pattern: LOGIN_ID });
   const name = text(b, 'name', { label: 'Name', max: 120, required: true });
   const session = text(b, 'session', { label: 'Session', required: true, pattern: SESSION });
+  const programme = await ownProgramme(req, b.programme_id);
+  // Only a hall allots seats, so an office always adds students as attached.
+  const residency = deptOf(req) ? 'attached' : choice(b, 'residency', ['attached', 'resident'], 'residency');
   const account = await tx(async (conn) => {
     const u = await createUser(conn, loginId, 'student');
     await q('INSERT INTO students (user_id, programme_id, session, name, advisor_id, hall_id, residency) VALUES (?,?,?,?,?,?,?)',
-      [u.id, idOf(b.programme_id), session, name, idOf(b.advisor_id) || null, idOf(b.hall_id) || null, choice(b, 'residency', ['attached', 'resident'], 'residency')], conn);
+      [u.id, programme.id, session, name, idOf(b.advisor_id) || null, idOf(b.hall_id) || null, residency], conn);
     await log(req, `Added student ${loginId}`, conn);
     return u;
   });
@@ -79,8 +115,8 @@ router.post('/students/import', async (req, res) => {
   if (!rows.length) throw new UserError('The CSV has no student rows.');
   if (rows.length > 300) throw new UserError('Import at most 300 students at a time.');
   const accounts = await tx(async (conn) => {
-    const byName = async (sql) => new Map((await q(sql, [], conn)).map((r) => [r.k.toLowerCase(), r.id]));
-    const programmeIds = await byName('SELECT name k, id FROM programmes');
+    const byName = async (sql, params = []) => new Map((await q(sql, params, conn)).map((r) => [r.k.toLowerCase(), r.id]));
+    const programmeIds = await byName('SELECT name k, id FROM programmes WHERE ? IN (0, department_id)', [deptOf(req)]);
     const hallIds = await byName('SELECT name k, id FROM halls');
     const teacherIds = await byName('SELECT u.login_id k, u.id FROM users u JOIN teachers t ON t.user_id = u.id');
     const taken = await byName('SELECT login_id k, id FROM users');
@@ -109,20 +145,21 @@ router.post('/students/import', async (req, res) => {
 });
 
 router.get('/students/:id', async (req, res) => {
-  const student = await getStudent(idOf(req.params.id));
-  if (!student) throw new UserError('Student not found.');
+  const student = await ownStudent(req);
   const dues = await q('SELECT * FROM dues WHERE student_id = ? ORDER BY id DESC', [student.user_id]);
-  res.render('admin/student', { student, dues, record: await getRecord(student.user_id), programmes: await programmes(), teachers: await teachers(), halls: await halls() });
+  res.render('admin/student', { student, dues, record: await getRecord(student.user_id), teachers: await teachers(), halls: await halls() });
 });
 router.get('/students/:id/transcript', async (req, res) => {
-  const student = await getStudent(idOf(req.params.id));
-  if (!student) throw new UserError('Student not found.');
+  const student = await ownStudent(req);
   res.render('student/results', { student, record: await getRecord(student.user_id) });
 });
 router.post('/students/:id', async (req, res) => {
-  const b = req.body;
-  const s = await getStudent(idOf(req.params.id));
-  if (!s) throw new UserError('Student not found.');
+  const s = await ownStudent(req);
+  // Term and status follow from results, and seats belong to the hall, so a department office cannot change them.
+  const b = !deptOf(req) ? req.body : {
+    ...req.body, residency: s.residency, status: s.status, current_term: String(s.current_term),
+    ...(s.residency === 'resident' && { hall_id: s.hall_id }),
+  };
   // A student who changes hall or stops being resident no longer has the old room.
   await q(`UPDATE students SET room = IF(residency = 'resident' AND ? = 'resident' AND hall_id <=> ?, room, NULL),
              name=?, session=?, advisor_id=?, hall_id=?, residency=?, status=?, current_term=? WHERE user_id=?`, [
@@ -135,28 +172,34 @@ router.post('/students/:id', async (req, res) => {
   res.done(`/admin/students/${s.user_id}`, 'Student saved.');
 });
 
-// ---------- Accounts (students and teachers) ----------
+// ---------- Accounts ----------
+const ACCOUNT_PAGE = { student: '/admin/students', teacher: '/admin/teachers', officer: '/admin/offices' };
+// The administrator account cannot be changed here. A department office can change only its own students' logins.
+async function ownAccount(req) {
+  const u = await one("SELECT * FROM users WHERE id = ? AND role <> 'admin'", [idOf(req.params.id)]);
+  if (!u || (deptOf(req) && u.role !== 'student')) throw new UserError('Account not found.');
+  if (deptOf(req)) await ownStudent(req);
+  return u.id;
+}
 router.post('/accounts/:id/reset', async (req, res) => {
-  const u = await one(`SELECT u.id, u.login_id, COALESCE(s.name, t.name) name, u.role FROM users u LEFT JOIN students s ON s.user_id = u.id
-    LEFT JOIN teachers t ON t.user_id = u.id WHERE u.id = ? AND u.role <> 'admin'`, [idOf(req.params.id)]);
-  if (!u) throw new UserError('Account not found.');
+  const u = await one(`SELECT u.id, u.login_id, COALESCE(s.name, t.name, o.name) name, u.role FROM users u LEFT JOIN students s ON s.user_id = u.id
+    LEFT JOIN teachers t ON t.user_id = u.id LEFT JOIN officers o ON o.user_id = u.id WHERE u.id = ?`, [await ownAccount(req)]);
   const password = temporaryPassword();
   await q('UPDATE users SET password_hash = ?, must_change_password = TRUE, token_version = token_version + 1 WHERE id = ?', [await hashPassword(password), u.id]);
   await log(req, `Reset password of ${u.login_id}`);
-  res.render('admin/credentials', { accounts: [{ ...u, password }], back: `/admin/${u.role}s` });
+  res.render('admin/credentials', { accounts: [{ ...u, password }], back: ACCOUNT_PAGE[u.role] });
 });
 router.post('/accounts/:id/active', async (req, res) => {
   const active = req.body.active === '1';
-  const u = await one("SELECT * FROM users WHERE id = ? AND role <> 'admin'", [idOf(req.params.id)]);
-  if (!u) throw new UserError('Account not found.');
+  const u = await one('SELECT * FROM users WHERE id = ?', [await ownAccount(req)]);
   await q('UPDATE users SET active = ?, token_version = token_version + 1 WHERE id = ?', [active, u.id]);
   await log(req, `${active ? 'Enabled' : 'Disabled'} login of ${u.login_id}`);
-  res.done(u.role === 'student' ? `/admin/students/${u.id}` : '/admin/teachers', `Login ${active ? 'enabled' : 'disabled'}.`);
+  res.done(u.role === 'student' ? `/admin/students/${u.id}` : ACCOUNT_PAGE[u.role], `Login ${active ? 'enabled' : 'disabled'}.`);
 });
 
 // ---------- Teachers ----------
 const DESIGNATIONS = ['Professor', 'Associate Professor', 'Assistant Professor', 'Lecturer'];
-router.get('/teachers', async (req, res) => res.render('admin/teachers', { list: await teachers(), departments: await departments(), designations: DESIGNATIONS }));
+router.get('/teachers', async (req, res) => res.render('admin/teachers', { list: await teachers(deptOf(req)), departments: await departments(), designations: DESIGNATIONS }));
 router.post('/teachers', async (req, res) => {
   const b = req.body;
   const loginId = text(b, 'login_id', { label: 'Teacher ID', required: true, pattern: LOGIN_ID });
@@ -181,15 +224,14 @@ router.post('/teachers/:id', async (req, res) => {
 
 // ---------- Courses ----------
 router.get('/courses', async (req, res) => {
-  const all = await programmes();
+  const all = await programmes(deptOf(req));
   const programme = all.find((p) => p.id === idOf(req.query.programme)) || all[0];
   const list = programme ? await q('SELECT * FROM courses WHERE programme_id = ? ORDER BY term, code', [programme.id]) : [];
   res.render('admin/courses', { programmes: all, programme, list, edit: list.find((c) => c.id === idOf(req.query.edit)) });
 });
 router.post('/courses', async (req, res) => {
   const b = req.body;
-  const p = await one('SELECT * FROM programmes WHERE id = ?', [idOf(b.programme_id)]);
-  if (!p) throw new UserError('Choose a programme.');
+  const p = await ownProgramme(req, b.programme_id);
   const id = idOf(b.id);
   const values = [
     number(b, 'term', { label: p.term_label, min: 1, max: p.total_terms, integer: true }),
@@ -215,7 +257,7 @@ router.post('/courses', async (req, res) => {
 // ---------- Academic periods, registration and course teachers ----------
 router.get('/periods', async (req, res) => {
   const period = await currentPeriod();
-  const all = await programmes();
+  const all = await programmes(deptOf(req));
   const programme = all.find((p) => p.id === idOf(req.query.programme)) || all[0];
   const courses = period && programme ? await q(
     `SELECT c.*, o.id offering_id, o.teacher_id, o.status, (SELECT COUNT(*) FROM registrations r WHERE r.offering_id = o.id AND r.status <> 'rejected') registered
@@ -242,7 +284,7 @@ router.post('/periods/registration', async (req, res) => {
 router.post('/periods/offerings', async (req, res) => {
   const period = await currentPeriod();
   if (!period) throw new UserError('Start an academic period first.');
-  const programmeId = idOf(req.body.programme_id);
+  const programmeId = (await ownProgramme(req, req.body.programme_id)).id;
   await tx(async (conn) => {
     const courses = await q(
       `SELECT c.id, c.code, o.id offering_id, o.teacher_id, o.status, (SELECT COUNT(*) FROM registrations r WHERE r.offering_id = o.id) n
@@ -346,7 +388,7 @@ router.post('/promotion', async (req, res) => {
 });
 
 // ---------- Attendance and examination eligibility ----------
-async function attendance(conn) {
+async function attendance(dept, conn) {
   const period = await currentPeriod(conn);
   if (!period) return { period: null, list: [] };
   const list = await q(
@@ -354,16 +396,16 @@ async function attendance(conn) {
             COUNT(r.attendance_pct) recorded, COUNT(*) courses
        FROM registrations r JOIN offerings o ON o.id = r.offering_id JOIN students s ON s.user_id = r.student_id
        JOIN users u ON u.id = s.user_id JOIN programmes p ON p.id = s.programme_id
-      WHERE o.period_id = ? AND r.status = 'approved' GROUP BY s.user_id ORDER BY u.login_id`, [period.id], conn);
+      WHERE o.period_id = ? AND r.status = 'approved' AND ? IN (0, p.department_id) GROUP BY s.user_id ORDER BY u.login_id`, [period.id, dept], conn);
   const title = attendanceFeeTitle(period);
   const charged = new Set((await q('SELECT student_id FROM dues WHERE title = ?', [title], conn)).map((d) => d.student_id));
   return { period, title, list: list.map((s) => ({ ...s, ...attendanceStanding(s.average), charged: charged.has(s.user_id), complete: s.recorded === s.courses })) };
 }
-router.get('/attendance', async (req, res) => res.render('admin/attendance', await attendance()));
+router.get('/attendance', async (req, res) => res.render('admin/attendance', { ...(await attendance(deptOf(req))), canCharge: req.user.role === 'admin' || req.user.office === 'accounts' }));
 router.post('/attendance', async (req, res) => {
   const chosen = new Set(ids(req.body.student));
   const n = await tx(async (conn) => {
-    const { title, list } = await attendance(conn);
+    const { title, list } = await attendance(0, conn);
     const due = list.filter((s) => chosen.has(s.user_id) && s.fee && s.complete && !s.charged);
     if (!due.length) throw new UserError('Choose at least one student who owes a fee.');
     for (const s of due) {
@@ -523,6 +565,7 @@ router.post('/setup/:kind', async (req, res) => {
   res.done('/admin/setup', 'Saved.');
 });
 
+router.use(require('./admin-offices'));
 router.use(require('./admin-schedule'));
 router.use(require('./admin-services'));
 

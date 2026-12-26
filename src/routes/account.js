@@ -17,7 +17,7 @@ const loginLimit = rateLimit({
 });
 const publicNotices = () => q("SELECT * FROM notices WHERE audience = 'everyone' ORDER BY id DESC LIMIT 4");
 
-router.get('/', (req, res) => res.redirect(req.user ? `/${req.user.role}` : '/login'));
+router.get('/', (req, res) => res.redirect(!req.user ? '/login' : req.user.role === 'officer' ? '/admin' : `/${req.user.role}`));
 router.get('/login', async (req, res) => {
   if (req.user) return res.redirect('/');
   res.render('login', { error: null, loginId: '', notices: await publicNotices() });

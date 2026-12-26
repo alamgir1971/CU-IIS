@@ -43,12 +43,29 @@ You need [Node.js](https://nodejs.org) 20 or newer and MySQL 8 or MariaDB 10.6 o
    | ID | Role |
    |---|---|
    | `admin` | Administration |
+   | `dept-cse` | Department office, CSE |
+   | `hall-alawal` | Hall office, Alawal Hall |
+   | `exam` | Examination office |
+   | `accounts` | Accounts office |
    | `T1001` | Teacher and advisor |
    | `25701001` | Student |
 
 **For real use,** start from another empty database, set `ADMIN_PASSWORD` in `.env` and run `npm run db:setup` instead of `db:demo`. It adds CU's faculties, departments and halls, but no people or courses. Serve the site over HTTPS and set `COOKIE_SECURE=1`. If a reverse proxy is in front, set `TRUST_PROXY=1`.
 
 **Updating an existing copy:** after pulling new code, run `npm install`, then `npm run db:update`. It adds new tables and keeps your data. Back up the database first.
+
+## Office logins
+
+The administrator adds these under Office logins. Each opens only its own pages, and anything else is refused.
+
+| Office | Can do |
+|---|---|
+| Department | Add and edit its own students and reset their passwords. Manage its own courses, course teachers and class routine. See its teachers and attendance |
+| Hall | Seats, applications and residents of its own hall |
+| Examination | Exam schedule, admit cards, publishing results, promotion, document requests |
+| Accounts | Dues, payments, attendance fees |
+
+Only the administrator can add teachers, start a period, open registration, decide scholarships, post notices and change the setup. The access list is in `src/offices.js`.
 
 ## How a term runs
 

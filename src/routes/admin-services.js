@@ -6,10 +6,12 @@ const { UserError, text, number, choice } = require('../input');
 
 const router = express.Router();
 const idOf = (value) => Number(value) || 0;
+// A hall office handles only its own hall. 0 means no such limit.
+const hallOf = (req) => req.user.hall_id || 0;
 const RESIDENTS = "(SELECT COUNT(*) FROM students s WHERE s.hall_id = h.id AND s.residency = 'resident' AND s.status = 'active')";
 
 router.get('/halls', async (req, res) => {
-  const halls = await q(`SELECT h.*, ${RESIDENTS} residents, (SELECT COUNT(*) FROM seat_applications a WHERE a.hall_id = h.id AND a.status = 'pending') waiting FROM halls h ORDER BY h.name`);
+  const halls = await q(`SELECT h.*, ${RESIDENTS} residents, (SELECT COUNT(*) FROM seat_applications a WHERE a.hall_id = h.id AND a.status = 'pending') waiting FROM halls h WHERE ? IN (0, h.id) ORDER BY h.name`, [hallOf(req)]);
   const hall = halls.find((h) => h.id === idOf(req.query.hall)) || halls.find((h) => h.waiting) || halls[0];
   const applications = await q(
     `SELECT a.*, s.name, u.login_id, s.current_term, p.term_label, p.name programme FROM seat_applications a JOIN students s ON s.user_id = a.student_id
@@ -22,7 +24,7 @@ router.get('/halls', async (req, res) => {
 });
 router.post('/halls/seats', async (req, res) => {
   const seats = number(req.body, 'seats', { label: 'Seats', max: 5000, integer: true });
-  const h = await one(`SELECT h.*, ${RESIDENTS} residents FROM halls h WHERE h.id = ?`, [idOf(req.body.hall_id)]);
+  const h = await one(`SELECT h.*, ${RESIDENTS} residents FROM halls h WHERE h.id = ? AND ? IN (0, h.id)`, [idOf(req.body.hall_id), hallOf(req)]);
   if (!h) throw new UserError('Hall not found.');
   if (seats < h.residents) throw new UserError(`${h.name} already has ${h.residents} residents.`);
   await q('UPDATE halls SET seats = ? WHERE id = ?', [seats, h.id]);
@@ -35,7 +37,7 @@ router.post('/halls/decide', async (req, res) => {
   const hallId = await tx(async (conn) => {
     const a = await one(
       `SELECT a.*, u.login_id, s.hall_id current_hall, s.status student_status FROM seat_applications a JOIN students s ON s.user_id = a.student_id
-         JOIN users u ON u.id = a.student_id WHERE a.id = ? AND a.status = 'pending' FOR UPDATE`, [idOf(req.body.id)], conn);
+         JOIN users u ON u.id = a.student_id WHERE a.id = ? AND a.status = 'pending' AND ? IN (0, a.hall_id) FOR UPDATE`, [idOf(req.body.id), hallOf(req)], conn);
     if (!a) throw new UserError('This application was already decided.');
     if (decision === 'allotted') {
       // Locking the hall keeps two people from giving away the last seat twice.
@@ -53,7 +55,7 @@ router.post('/halls/decide', async (req, res) => {
   res.done(`/admin/halls?hall=${hallId}`, decision === 'allotted' ? 'Seat allotted.' : 'Application rejected.');
 });
 router.post('/halls/vacate', async (req, res) => {
-  const s = await one("SELECT s.*, u.login_id FROM students s JOIN users u ON u.id = s.user_id WHERE s.user_id = ? AND s.residency = 'resident'", [idOf(req.body.student_id)]);
+  const s = await one("SELECT s.*, u.login_id FROM students s JOIN users u ON u.id = s.user_id WHERE s.user_id = ? AND s.residency = 'resident' AND ? IN (0, s.hall_id)", [idOf(req.body.student_id), hallOf(req)]);
   if (!s) throw new UserError('This student is not a resident.');
   await tx(async (conn) => {
     await q("UPDATE students SET residency = 'attached', room = NULL WHERE user_id = ?", [s.user_id], conn);

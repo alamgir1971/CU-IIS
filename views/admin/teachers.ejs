@@ -1,10 +1,11 @@
 <%- include('../partials/top', { title: 'Teachers' }) %>
 <h1>Teachers</h1>
-<details class="item"><summary>Add a teacher</summary><form method="post" class="grid"><%- include('../partials/csrf') %>
+<% if (user.role === 'admin') { %><details class="item"><summary>Add a teacher</summary><form method="post" class="grid"><%- include('../partials/csrf') %>
   <label>Teacher ID <input name="login_id" required maxlength="20" pattern="[A-Za-z0-9\-]{3,20}"></label><label>Name <input name="name" required maxlength="120"></label>
   <label>Department <select name="department_id"><% for (const d of departments) { %><option value="<%= d.id %>"><%= d.name %></option><% } %></select></label>
-  <label>Designation <select name="designation"><% for (const d of designations) { %><option><%= d %></option><% } %></select></label><div class="wide"><button>Add teacher</button></div></form></details>
-<div class="scroll"><table><thead><tr><th>ID</th><th>Teacher (select to edit)</th><th>Login</th></tr></thead><tbody><% for (const t of list) { %><tr><td><%= t.login_id %></td>
+  <label>Designation <select name="designation"><% for (const d of designations) { %><option><%= d %></option><% } %></select></label><div class="wide"><button>Add teacher</button></div></form></details><% } %>
+<div class="scroll"><table><thead><tr><th>ID</th><th><%= user.role === 'admin' ? 'Teacher (select to edit)' : 'Teacher' %></th><th>Login</th></tr></thead><tbody><% for (const t of list) { %><tr><td><%= t.login_id %></td>
+<% if (user.role !== 'admin') { %><td><%= t.name %>, <%= t.designation %><% if (t.email) { %>, <%= t.email %><% } %><% if (t.phone) { %>, <%= t.phone %><% } %></td><td><%= t.active ? 'Active' : 'Disabled' %></td></tr><% continue; } %>
 <td><details><summary><%= t.name %>, <%= t.designation %>, <%= t.department %></summary><form method="post" action="/admin/teachers/<%= t.user_id %>" class="row"><%- include('../partials/csrf') %>
   <label>Name <input name="name" required maxlength="120" value="<%= t.name %>"></label><label>Designation <select name="designation"><% for (const d of designations) { %><option <%= d === t.designation ? 'selected' : '' %>><%= d %></option><% } %></select></label>
   <label>Department <select name="department_id"><% for (const d of departments) { %><option value="<%= d.id %>" <%= d.id === t.department_id ? 'selected' : '' %>><%= d.name %></option><% } %></select></label><button>Save</button></form></details></td>

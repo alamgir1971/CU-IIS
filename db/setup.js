@@ -107,6 +107,12 @@ async function addDemo() {
     const id = await addUser(`2540200${i + 1}`, 'student', DEMO_PASSWORD, false);
     await q(`INSERT INTO students (user_id, programme_id, session, name, advisor_id, hall_id) VALUES (?,?,'2025-26',?,?,?)`, [id, eco, `Demo Student ${n}`, t3, 10 + i]);
   }
+  const alawal = (await one("SELECT id FROM halls WHERE name = 'Alawal Hall'")).id;
+  const cseDept = await dept('Computer Science and Engineering');
+  for (const [loginId, office, d, h] of [['dept-cse', 'department', cseDept, null], ['hall-alawal', 'hall', null, alawal], ['exam', 'exam', null, null], ['accounts', 'accounts', null, null]]) {
+    const id = await addUser(loginId, 'officer', DEMO_PASSWORD, false);
+    await q('INSERT INTO officers (user_id, name, office, department_id, hall_id) VALUES (?,?,?,?,?)', [id, `Demo ${office} officer`, office, d, h]);
+  }
   await q(`INSERT INTO scholarships (title, description, amount, deadline) VALUES ('Demo Merit Scholarship', 'For students with strong results. Awarded once a year.', 12000, DATE_ADD(CURDATE(), INTERVAL 60 DAY))`);
   await q(`INSERT INTO notices (title, body, audience) VALUES ('Course registration is open', 'Register for your courses and wait for your advisor to approve them.', 'everyone')`);
 }
@@ -125,7 +131,7 @@ async function main() {
   await addUser('admin', 'admin', adminPassword, !demo);
   if (demo) await addDemo();
   console.log(demo
-    ? `Demo data ready. Sign in as admin, T1001 or 25701001 with password ${DEMO_PASSWORD}.`
+    ? `Demo data ready. Sign in as admin, dept-cse, hall-alawal, exam, accounts, T1001 or 25701001 with password ${DEMO_PASSWORD}.`
     : 'Database ready. Sign in as admin with ADMIN_PASSWORD; you will be asked to change it.');
 }
 

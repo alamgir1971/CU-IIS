@@ -1,0 +1,5 @@
+<%- include('../partials/top', { title: 'Overview' }) %>
+<h1><%= offices[user.office].label %></h1>
+<p class="lead"><% if (place) { %><%= place %>. <% } %><%= period ? `${period.name}. Registration is ${period.registration_open ? 'open' : 'closed'}.` : 'No academic period has started.' %></p>
+<dl class="figures"><% for (const [label, n, href] of tasks) { %><div><dt><%= label %></dt><dd><a href="<%= href %>"><%= n %></a></dd></div><% } %></dl>
+<%- include('../partials/bottom') %>

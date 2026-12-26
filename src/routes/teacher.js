@@ -1,5 +1,5 @@
 const express = require('express');
-const { q, one, tx, notify, audit } = require('../db');
+const { q, one, tx, notify, notifyOffice, audit } = require('../db');
 const { WEEK, getSlots, getStudent, getRecord, currentPeriod } = require('../records');
 const { gradeMarks } = require('../grading');
 const { UserError, text, number, choice, ids } = require('../input');
@@ -102,6 +102,7 @@ router.post('/courses/:id', async (req, res) => {
     if (submit) {
       await q("UPDATE offerings SET status = 'submitted' WHERE id = ?", [o.id], conn);
       await audit(req.user.id, `Submitted marks for ${o.code} (${o.period})`, conn);
+      await notifyOffice('exam', null, `${req.teacher.name} submitted marks for ${o.code}.`, '/admin/results', conn);
       for (const a of await q("SELECT id FROM users WHERE role = 'admin' AND active", [], conn)) {
         await notify(a.id, `${req.teacher.name} submitted marks for ${o.code}.`, '/admin/results', conn);
       }

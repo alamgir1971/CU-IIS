@@ -5,6 +5,7 @@ const cookieParser = require('cookie-parser');
 const { one } = require('./db');
 const auth = require('./auth');
 const { UserError } = require('./input');
+const { OFFICES, mayOpen } = require('./offices');
 
 const app = express();
 app.set('view engine', 'ejs');
@@ -24,7 +25,7 @@ app.use(auth.loadUser);
 app.use(async (req, res, next) => {
   Object.assign(res.locals, {
     university: process.env.UNIVERSITY_NAME || 'University of Chittagong',
-    user: req.user, csrf: req.csrf, path: req.path, flash: null, unread: 0,
+    user: req.user, offices: OFFICES, csrf: req.csrf, path: req.path, flash: null, unread: 0,
     money: (n) => `৳${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`,
     fixed: (n) => (n === null || n === undefined ? '-' : Number(n).toFixed(2)),
     clock: (t) => (t ? String(t).slice(-8, -3) : ''),
@@ -46,9 +47,9 @@ app.use(async (req, res, next) => {
 app.use(auth.checkCsrf);
 
 app.use(require('./routes/account'));
-app.use('/student', auth.requireRole('student'), require('./routes/student'));
-app.use('/teacher', auth.requireRole('teacher'), require('./routes/teacher'));
-app.use('/admin', auth.requireRole('admin'), require('./routes/admin'));
+app.use('/student', auth.requireAccess((u) => u.role === 'student'), require('./routes/student'));
+app.use('/teacher', auth.requireAccess((u) => u.role === 'teacher'), require('./routes/teacher'));
+app.use('/admin', auth.requireAccess((u, req) => mayOpen(u, req.method, req.path)), require('./routes/admin'));
 
 app.use((req, res) => res.status(404).render('error', { title: 'Page not found', message: 'Check the address, or use the menu.' }));
 

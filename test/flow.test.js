@@ -69,7 +69,7 @@ test('every page opens', async () => {
   const sid = await uid('25701001');
   const off = await one("SELECT o.id, o.teacher_id FROM offerings o JOIN periods p ON p.id = o.period_id WHERE p.is_current AND o.teacher_id = ? LIMIT 1", [await uid('T1001')]);
   const pages = [
-    [admin, '', '/students', '/students?search=%25', '/students/new', `/students/${sid}`, `/students/${sid}/transcript`, '/teachers', '/courses', '/periods', '/attendance', '/results', `/results/${off.id}`, '/promotion', '/promotion?programme=1&term=2', '/dues', '/scholarships', '/notices', '/setup', '/routine', '/exams', '/halls', '/documents'],
+    [admin, '', '/students', '/students?search=%25', '/students/new', `/students/${sid}`, `/students/${sid}/transcript`, '/teachers', '/courses', '/periods', '/attendance', '/results', `/results/${off.id}`, '/promotion', '/promotion?programme=1&term=2', '/dues', '/scholarships', '/notices', '/setup', '/routine', '/exams', '/halls', '/documents', '/offices'],
     [t1, '', '/routine', '/profile', '/approvals', '/advisees', `/advisees/${sid}`, `/courses/${off.id}`],
     [s1, '', '/routine', '/admit-card', '/slip', '/hall', '/documents', '/profile', '/courses', '/results', '/dues', '/scholarships'],
   ];
@@ -274,6 +274,96 @@ test('materials reach registered students only', async () => {
   assert.match((await (await signIn('25402001')).go(`/student/courses/${id}`)).html, /not registered/);
   assert.match((await t1.go(`/teacher/courses/${id}/marks.csv`)).html, /25701001,90,20,28,/);
   assert.match((await t2.go(`/teacher/courses/${id}/marks.csv`)).html, /not assigned to you/);
+});
+
+test('offices: every page is refused unless the office is allowed it', async () => {
+  const pages = ['/students', '/students/new', '/teachers', '/courses', '/periods', '/routine', '/exams', '/attendance', '/results', '/promotion', '/dues', '/scholarships', '/halls', '/documents', '/notices', '/offices', '/setup'];
+  const open = {
+    'dept-cse': ['/students', '/students/new', '/teachers', '/courses', '/periods', '/routine', '/attendance'],
+    'hall-alawal': ['/halls'], exam: ['/exams', '/attendance', '/results', '/promotion', '/documents'], accounts: ['/dues', '/attendance'],
+  };
+  const forms = {
+    'dept-cse': ['/students/new', '/students/import', '/students/1', '/accounts/1/reset', '/accounts/1/active', '/courses', '/periods/offerings', '/routine', '/routine/delete'],
+    'hall-alawal': ['/halls/seats', '/halls/decide', '/halls/vacate'],
+    exam: ['/exams', '/exams/admit-cards', '/results/1', '/promotion', '/documents'], accounts: ['/dues', '/dues/clear', '/dues/import', '/attendance'],
+  };
+  // Every POST route that exists, read from the router, so a new one is refused until it is listed on purpose.
+  const posts = [];
+  const walk = (stack) => stack.forEach((l) => (l.route ? l.route.methods.post && posts.push(l.route.path.replace(':id', '1').replace(':kind', 'hall')) : l.handle.stack && walk(l.handle.stack)));
+  walk(require('../src/routes/admin').stack);
+  assert.ok(posts.length > 30);
+  for (const id of Object.keys(open)) {
+    const b = await signIn(id);
+    assert.equal(b.status, 200, id);
+    for (const p of pages) assert.equal((await b.go(`/admin${p}`)).status, open[id].includes(p) ? 200 : 403, `${id} GET ${p}`);
+    for (const p of posts.filter((x) => !forms[id].includes(x))) assert.equal((await b.post(`/admin${p}`)).status, 403, `${id} POST ${p}`);
+    for (const p of forms[id]) assert.ok(posts.includes(p), p);
+    for (const p of ['/student', '/teacher']) assert.equal((await b.go(p)).status, 403);
+  }
+  for (const b of [s1, t1]) assert.equal((await b.go('/admin')).status, 403);
+});
+
+test('a department office works only in its own department', async () => {
+  const d = await signIn('dept-cse');
+  const [eco, own, teacher, adminId] = await Promise.all(['25402001', '25701004', 'T1001', 'admin'].map(uid));
+  await d.go('/admin/students');
+  assert.match(d.html, /25701001/);
+  assert.doesNotMatch(d.html, /25402001/);
+  for (const u of [`/admin/students/${eco}`, `/admin/students/${eco}/transcript`]) assert.equal((await d.go(u)).status, 404);
+  assert.doesNotMatch((await d.go('/admin/attendance')).html, /Charge the fee/);
+  assert.doesNotMatch((await d.go('/admin/courses?programme=2')).html, /ECON/);
+  await d.go('/admin/students');
+  await d.post(`/admin/students/${eco}`, { name: 'Changed', session: '2025-26' });
+  assert.match(d.flash, /not found/);
+  for (const id of [eco, teacher, adminId]) {
+    await d.post(`/admin/accounts/${id}/reset`);
+    assert.match(d.flash, /Account not found|Student not found/);
+  }
+  await d.post('/admin/students/new', { login_id: 'x-1', name: 'X', session: '2025-26', programme_id: 2 });
+  assert.match(d.flash, /one of your programmes/);
+  await d.post('/admin/students/import', { csv: 'student_id,name,session,programme\nx-2,X,2025-26,B.S.S. (Hons.) in Economics' });
+  assert.match(d.flash, /was not found/);
+  await d.post('/admin/courses', { programme_id: 2, term: 1, code: 'E', title: 'E', credit: 1, ca_max: 1, exam_max: 1 });
+  assert.match(d.flash, /one of your programmes/);
+  await d.post('/admin/periods/offerings', { programme_id: 2 });
+  assert.match(d.flash, /one of your programmes/);
+  await d.post('/admin/routine', { offering_id: await offer('ECON 101'), day: 'Friday', starts: '08:00', ends: '09:00', room: 'Z' });
+  assert.match(d.flash, /Choose a course/);
+  // Term, status and hall seat stay as they are, even if the form is altered.
+  await d.post(`/admin/students/${own}`, { name: 'Demo Student Four', session: '2024-25', status: 'graduated', current_term: 8, residency: 'resident' });
+  assert.equal(d.flash, 'Student saved.');
+  assert.deepEqual(await one('SELECT status, current_term, residency FROM students WHERE user_id = ?', [own]), { status: 'active', current_term: 2, residency: 'attached' });
+});
+
+test('a hall office works only in its own hall', async () => {
+  const h = await signIn('hall-alawal');
+  const other = (await one("SELECT id FROM halls WHERE name = 'Pritilata Hall'")).id;
+  assert.doesNotMatch((await h.go(`/admin/halls?hall=${other}`)).html, /Pritilata/);
+  await h.post('/admin/halls/seats', { hall_id: other, seats: 5 });
+  assert.match(h.flash, /Hall not found/);
+  const st = await uid('25701002');
+  await q("UPDATE students SET hall_id = ?, residency = 'resident', room = '9' WHERE user_id = ?", [other, st]);
+  await h.post('/admin/halls/vacate', { student_id: st });
+  assert.match(h.flash, /not a resident/);
+  const { insertId } = await q("INSERT INTO seat_applications (student_id, hall_id, family_income, reason) VALUES (?,?,1,'x')", [st, other]);
+  await h.post('/admin/halls/decide', { id: insertId, decision: 'rejected' });
+  assert.match(h.flash, /already decided/);
+});
+
+test('the administrator adds and moves office logins', async () => {
+  await admin.go('/admin/offices');
+  await admin.post('/admin/offices', { login_id: 'hall-2', name: 'Hall Two', office: 'hall', department_id: 1 });
+  assert.match(admin.flash, /Choose the hall/);
+  await admin.post('/admin/offices', { login_id: 'hall-2', name: 'Hall Two', office: 'hall', department_id: 1, hall_id: 2 });
+  const password = admin.html.match(/<td><code>(\w+)<\/code>/)[1];
+  const p = await signIn('hall-2', password);
+  assert.match(p.html, /temporary password/);
+  await p.post('/password', { current: password, password: 'office-pass', confirm: 'office-pass' });
+  assert.equal((await p.go('/admin/halls')).status, 200);
+  await admin.go('/admin/offices');
+  await admin.post(`/admin/offices/${await uid('hall-2')}`, { name: 'Hall Two', office: 'accounts' });
+  assert.equal((await p.go('/admin/halls')).status, 403); // takes effect at once
+  assert.equal((await p.go('/admin/dues')).status, 200);
 });
 
 test('accounts: CSV import, forced password change, reset and disable', async () => {
