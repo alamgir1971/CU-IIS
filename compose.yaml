@@ -1,0 +1,54 @@
+# Runs the site on a server. See docs/HOSTING.md. deploy/install.sh writes the .env file this needs.
+name: cu-iis
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    environment:
+      PORT: 3000
+      DB_HOST: db
+      DB_PORT: 3306
+      # The database is on a private network inside this server
+      DB_SSL: 0
+      TZ: Asia/Dhaka
+    # Reachable from this server only. The web server in front adds HTTPS.
+    ports: ["127.0.0.1:${APP_PORT:-3100}:3000"]
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      start_period: 30s
+      start_interval: 2s
+
+  db:
+    image: mariadb:11.8
+    restart: unless-stopped
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: 1
+      MARIADB_DATABASE: ${DB_NAME:?run deploy/install.sh first}
+      MARIADB_USER: ${DB_USER:?run deploy/install.sh first}
+      MARIADB_PASSWORD: ${DB_PASS:?run deploy/install.sh first}
+      TZ: Asia/Dhaka
+    volumes: ["db:/var/lib/mysql"]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 30s
+      start_period: 120s
+      start_interval: 2s
+
+  # Only for a server with no other web server. install.sh turns it on when ports 80 and 443 are free.
+  caddy:
+    image: caddy:2
+    profiles: [https]
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${SITE_DOMAIN:-localhost} --to app:3000
+    ports: ["80:80", "443:443"]
+    volumes: ["caddy:/data"]
+    depends_on: [app]
+
+volumes:
+  db:
+  caddy:
