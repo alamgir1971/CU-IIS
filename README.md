@@ -52,6 +52,8 @@ You need [Node.js](https://nodejs.org) 20 or newer and MySQL 8 or MariaDB 10.6 o
 
 **For real use,** start from another empty database, set `ADMIN_PASSWORD` in `.env` and run `npm run db:setup` instead of `db:demo`. It adds CU's faculties, departments and halls, but no people or courses. Serve the site over HTTPS and set `COOKIE_SECURE=1`. If a reverse proxy is in front, set `TRUST_PROXY=1`.
 
+**To put it on your own server,** follow [docs/HOSTING.md](docs/HOSTING.md). It sets up the database, HTTPS and backups with Docker.
+
 **Updating an existing copy:** after pulling new code, run `npm install`, then `npm run db:update`. It adds new tables and keeps your data. Back up the database first.
 
 ## Office logins
