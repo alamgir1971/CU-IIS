@@ -1,8 +1,8 @@
 <%
 const menus = {
-  student: [['/student','Home'],['/student/courses','Courses'],['/student/results','Results'],['/student/dues','Dues'],['/student/scholarships','Scholarships'],['/student/profile','Profile']],
-  teacher: [['/teacher','My courses'],['/teacher/approvals','Approvals'],['/teacher/advisees','Advisees'],['/teacher/profile','Profile']],
-  admin: [['/admin','Overview'],['/admin/students','Students'],['/admin/teachers','Teachers'],['/admin/courses','Courses'],['/admin/periods','Registration'],['/admin/attendance','Attendance'],['/admin/results','Results'],['/admin/promotion','Promotion'],['/admin/dues','Dues'],['/admin/scholarships','Scholarships'],['/admin/notices','Notices'],['/admin/setup','Setup']],
+  student: [['/student','Home'],['/student/courses','Courses'],['/student/routine','Routine'],['/student/results','Results'],['/student/dues','Dues'],['/student/scholarships','Scholarships'],['/student/hall','Hall'],['/student/documents','Documents'],['/student/profile','Profile']],
+  teacher: [['/teacher','My courses'],['/teacher/routine','Routine'],['/teacher/approvals','Approvals'],['/teacher/advisees','Advisees'],['/teacher/profile','Profile']],
+  admin: [['/admin','Overview'],['/admin/students','Students'],['/admin/teachers','Teachers'],['/admin/courses','Courses'],['/admin/periods','Registration'],['/admin/routine','Routine'],['/admin/exams','Exams'],['/admin/attendance','Attendance'],['/admin/results','Results'],['/admin/promotion','Promotion'],['/admin/dues','Dues'],['/admin/scholarships','Scholarships'],['/admin/halls','Hall seats'],['/admin/documents','Documents'],['/admin/notices','Notices'],['/admin/setup','Setup']],
 };
 const menu = user && !user.must_change_password ? menus[user.role] : [];
 const active = (href) => path === href || (href.split('/').length > 2 && path.startsWith(href + '/')) || (href === '/teacher' && path.startsWith('/teacher/courses'));

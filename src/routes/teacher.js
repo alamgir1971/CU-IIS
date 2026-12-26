@@ -1,6 +1,6 @@
 const express = require('express');
 const { q, one, tx, notify, audit } = require('../db');
-const { getStudent, getRecord, currentPeriod } = require('../records');
+const { WEEK, getSlots, getStudent, getRecord, currentPeriod } = require('../records');
 const { gradeMarks } = require('../grading');
 const { UserError, text, number, choice, ids } = require('../input');
 
@@ -47,8 +47,36 @@ const getSheet = (id, conn) => q(
 router.get('/courses/:id', async (req, res) => {
   const offering = await getOffering(req);
   if (!offering) throw new UserError('This course is not assigned to you.');
-  res.render('teacher/marks', { offering, rows: await getSheet(offering.id) });
+  const materials = await q('SELECT * FROM course_materials WHERE offering_id = ? ORDER BY id DESC', [offering.id]);
+  res.render('teacher/marks', { offering, rows: await getSheet(offering.id), materials });
 });
+// The same columns can be filled in a spreadsheet and loaded back on the marks page.
+router.get('/courses/:id/marks.csv', async (req, res) => {
+  const offering = await getOffering(req);
+  if (!offering) throw new UserError('This course is not assigned to you.');
+  const lines = (await getSheet(offering.id)).map((r) =>
+    [r.login_id, r.attendance_pct, r.ca_marks, r.exam_marks, r.absent ? 1 : ''].map((v) => v ?? '').join(','));
+  res.attachment(`marks-${offering.code.replace(/\W+/g, '-')}.csv`);
+  res.send(`${['student_id,attendance,class_marks,exam_marks,absent', ...lines].join('\r\n')}\r\n`);
+});
+router.post('/courses/:id/materials', async (req, res) => {
+  const o = await getOffering(req);
+  if (!o) throw new UserError('This course is not assigned to you.');
+  const url = text(req.body, 'url', { label: 'Link', max: 500, required: true, pattern: /^https?:\/\/\S+$/i });
+  const title = text(req.body, 'title', { label: 'Title', max: 160, required: true });
+  await tx(async (conn) => {
+    await q('INSERT INTO course_materials (offering_id, title, url) VALUES (?,?,?)', [o.id, title, url], conn);
+    for (const r of await getSheet(o.id, conn)) await notify(r.student_id, `New material in ${o.code}: ${title}`, `/student/courses/${o.id}`, conn);
+  });
+  res.done(`/teacher/courses/${o.id}`, 'Material added.');
+});
+router.post('/courses/:id/materials/delete', async (req, res) => {
+  const o = await getOffering(req);
+  if (!o) throw new UserError('This course is not assigned to you.');
+  await q('DELETE FROM course_materials WHERE id = ? AND offering_id = ?', [Number(req.body.id) || 0, o.id]);
+  res.done(`/teacher/courses/${o.id}`, 'Material removed.');
+});
+router.get('/routine', async (req, res) => res.render('teacher/routine', { week: WEEK, slots: await getSlots('o.teacher_id = ?', [req.user.id]) }));
 router.post('/courses/:id', async (req, res) => {
   const submit = req.body.action === 'submit';
   await tx(async (conn) => {

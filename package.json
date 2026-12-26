@@ -11,6 +11,7 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "db:setup": "node db/setup.js",
+    "db:update": "node db/updates.js",
     "db:demo": "node db/setup.js --demo",
     "test": "node --test"
   },

@@ -69,9 +69,9 @@ test('every page opens', async () => {
   const sid = await uid('25701001');
   const off = await one("SELECT o.id, o.teacher_id FROM offerings o JOIN periods p ON p.id = o.period_id WHERE p.is_current AND o.teacher_id = ? LIMIT 1", [await uid('T1001')]);
   const pages = [
-    [admin, '', '/students', '/students?search=%25', '/students/new', `/students/${sid}`, `/students/${sid}/transcript`, '/teachers', '/courses', '/periods', '/attendance', '/results', `/results/${off.id}`, '/promotion', '/promotion?programme=1&term=2', '/dues', '/scholarships', '/notices', '/setup'],
-    [t1, '', '/profile', '/approvals', '/advisees', `/advisees/${sid}`, `/courses/${off.id}`],
-    [s1, '', '/profile', '/courses', '/results', '/dues', '/scholarships'],
+    [admin, '', '/students', '/students?search=%25', '/students/new', `/students/${sid}`, `/students/${sid}/transcript`, '/teachers', '/courses', '/periods', '/attendance', '/results', `/results/${off.id}`, '/promotion', '/promotion?programme=1&term=2', '/dues', '/scholarships', '/notices', '/setup', '/routine', '/exams', '/halls', '/documents'],
+    [t1, '', '/routine', '/profile', '/approvals', '/advisees', `/advisees/${sid}`, `/courses/${off.id}`],
+    [s1, '', '/routine', '/admit-card', '/slip', '/hall', '/documents', '/profile', '/courses', '/results', '/dues', '/scholarships'],
   ];
   for (const [b, ...urls] of pages) for (const u of urls) {
     const role = b === admin ? '/admin' : b === t1 ? '/teacher' : '/student';
@@ -185,6 +185,95 @@ test('scholarship goes student, advisor, administration', async () => {
   await t1.post('/teacher/approvals/scholarship', { id: 1, decision: 'recommended' });
   await admin.post('/admin/scholarships/decide', { id: 1, decision: 'approved' });
   assert.equal((await one('SELECT status FROM scholarship_applications WHERE id = 1')).status, 'approved');
+});
+
+test('routine refuses clashes, exams cannot overlap', async () => {
+  const [a, b, eee] = await Promise.all(['CSE 121', 'CSE 122', 'ECON 101'].map(offer));
+  await q('DELETE FROM routine_slots');
+  await admin.go('/admin/routine?programme=1&term=2');
+  const slot = { programme_id: 1, term: 2, day: 'Sunday', starts: '09:00', ends: '10:00', room: 'R1' };
+  await admin.post('/admin/routine', { ...slot, offering_id: a });
+  assert.equal(admin.flash, 'Class added.');
+  await admin.post('/admin/routine', { ...slot, offering_id: b, starts: '09:30', ends: '10:30', room: 'R2' }); // same students
+  assert.match(admin.flash, /clashes with CSE 121/);
+  await admin.post('/admin/routine', { ...slot, offering_id: eee, starts: '09:59', ends: '11:00' }); // same room
+  assert.match(admin.flash, /clashes with CSE 121/);
+  await admin.post('/admin/routine', { ...slot, offering_id: b, starts: '10:00', ends: '11:00' }); // back to back
+  assert.equal(admin.flash, 'Class added.');
+  assert.match((await s1.go('/student/routine')).html, /09:00 to 10:00/);
+  assert.match((await t1.go('/teacher/routine')).html, /R1/);
+  const same = { programme_id: 1, term: 2, [`at_${a}`]: '2027-02-01T10:00', [`at_${b}`]: '2027-02-01T10:00' };
+  await admin.post('/admin/exams', same);
+  assert.match(admin.flash, /same time/);
+  await admin.post('/admin/exams', { ...same, [`at_${b}`]: '2027-02-03T10:00', [`room_${a}`]: 'Hall 1' });
+  assert.equal(admin.flash, 'Examination schedule saved.');
+  assert.match((await s1.go('/student/routine')).html, /1 Feb 2027/);
+});
+
+test('admit card needs release, attendance and paid dues', async () => {
+  await q("UPDATE dues SET due_date = DATE_ADD(CURDATE(), INTERVAL 5 DAY) WHERE title LIKE 'Semester%'");
+  await q("UPDATE dues SET paid_at = NOW() WHERE title = 'Lab fee'");
+  assert.match((await s1.go('/student/admit-card')).html, /not released/);
+  await admin.post('/admin/exams/admit-cards', { release: '1' });
+  assert.match((await s1.go('/student/admit-card')).html, /Controller of Examinations/);
+  assert.match((await s3.go('/student/admit-card')).html, /Unpaid: Non-collegiate fee/);
+  await q("UPDATE dues SET due_date = DATE_SUB(CURDATE(), INTERVAL 1 DAY) WHERE title LIKE 'Semester%'");
+  assert.match((await s1.go('/student/admit-card')).html, /Unpaid: Semester fee/);
+  assert.match((await s1.go('/student/slip')).html, /Registration slip/);
+});
+
+test('hall seat: one application, no more seats than exist', async () => {
+  const hall = (await one('SELECT hall_id FROM students WHERE user_id = ?', [await uid('25701001')])).hall_id;
+  await q('UPDATE students SET hall_id = ? WHERE user_id = ?', [hall, await uid('25701003')]);
+  await admin.go(`/admin/halls?hall=${hall}`);
+  await admin.post('/admin/halls/seats', { hall_id: hall, seats: 1 });
+  for (const s of [s1, s3]) {
+    await s.go('/student/hall');
+    await s.post('/student/hall', { family_income: 15000, reason: 'Far from home' });
+    assert.equal(s.flash, 'Application sent.');
+  }
+  await s1.post('/student/hall', { family_income: 1, reason: 'again' });
+  assert.match(s1.flash, /already have an application/);
+  const [x, y] = await q('SELECT id FROM seat_applications ORDER BY id');
+  await admin.post('/admin/halls/decide', { id: x.id, decision: 'allotted' });
+  assert.match(admin.flash, /Room is required/);
+  await admin.post('/admin/halls/decide', { id: x.id, decision: 'allotted', room: '101' });
+  assert.equal(admin.flash, 'Seat allotted.');
+  await admin.post('/admin/halls/decide', { id: y.id, decision: 'allotted', room: '101' });
+  assert.match(admin.flash, /no vacant seat/);
+  assert.match((await s1.go('/student/hall')).html, /room 101/);
+  await admin.post('/admin/halls/vacate', { student_id: await uid('25701001') });
+  await admin.post('/admin/halls/decide', { id: y.id, decision: 'allotted', room: '101' });
+  assert.equal(admin.flash, 'Seat allotted.');
+});
+
+test('documents wait for dues to be cleared', async () => {
+  await s1.go('/student/documents');
+  await s1.post('/student/documents', { kind: 'Degree certificate', purpose: 'Job' });
+  assert.match(s1.flash, /after you graduate/);
+  await s1.post('/student/documents', { kind: 'Transcript', purpose: 'Study abroad' });
+  assert.equal(s1.flash, 'Request sent.');
+  await admin.go('/admin/documents');
+  await admin.post('/admin/documents', { id: 1, decision: 'ready' });
+  assert.match(admin.flash, /unpaid dues/);
+  await q('UPDATE dues SET paid_at = NOW() WHERE student_id = ?', [await uid('25701001')]);
+  await admin.post('/admin/documents', { id: 1, decision: 'delivered' });
+  assert.match(admin.flash, /already handled/);
+  await admin.post('/admin/documents', { id: 1, decision: 'ready' });
+  await admin.post('/admin/documents', { id: 1, decision: 'delivered' });
+  assert.match((await s1.go('/student/documents')).html, /delivered/);
+});
+
+test('materials reach registered students only', async () => {
+  const id = await offer('CSE 121');
+  await t1.go(`/teacher/courses/${id}`);
+  await t1.post(`/teacher/courses/${id}/materials`, { title: 'Bad', url: 'javascript:alert(1)' });
+  assert.match(t1.flash, /not in the right format/);
+  await t1.post(`/teacher/courses/${id}/materials`, { title: 'Lecture 1', url: 'https://example.com/1.pdf' });
+  assert.match((await s1.go(`/student/courses/${id}`)).html, /Lecture 1/);
+  assert.match((await (await signIn('25402001')).go(`/student/courses/${id}`)).html, /not registered/);
+  assert.match((await t1.go(`/teacher/courses/${id}/marks.csv`)).html, /25701001,90,20,28,/);
+  assert.match((await t2.go(`/teacher/courses/${id}/marks.csv`)).html, /not assigned to you/);
 });
 
 test('accounts: CSV import, forced password change, reset and disable', async () => {

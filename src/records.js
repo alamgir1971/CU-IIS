@@ -1,5 +1,5 @@
 const { q, one } = require('./db');
-const { gpa, mustRetake } = require('./grading');
+const { gpa, mustRetake, attendanceStanding } = require('./grading');
 
 const getStudent = (id, conn) => one(
   `SELECT s.*, u.login_id, u.active, p.name programme, p.term_label, p.total_terms, p.promotion_gpa, p.degree_cgpa,
@@ -70,4 +70,36 @@ async function promotionStatus(student, conn) {
 
 const currentPeriod = (conn) => one('SELECT * FROM periods WHERE is_current LIMIT 1', [], conn);
 
-module.exports = { getStudent, getRecord, promotionStatus, currentPeriod };
+const attendanceFeeTitle = (period) => `Non-collegiate fee ${period.name}`;
+
+// The current period's admit card: which examinations it covers, and what still blocks it.
+async function getAdmitCard(student, conn) {
+  const period = await currentPeriod(conn);
+  if (!period) return { period: null, courses: [], blocks: ['No academic period has started.'] };
+  const courses = await q(
+    `SELECT c.code, c.title, c.credit, o.exam_at, o.exam_room, r.attendance_pct, r.kind FROM registrations r JOIN offerings o ON o.id = r.offering_id
+       JOIN courses c ON c.id = o.course_id WHERE r.student_id = ? AND o.period_id = ? AND r.status = 'approved'
+      ORDER BY o.exam_at IS NULL, o.exam_at, c.code`, [student.user_id, period.id], conn);
+  const blocks = [];
+  if (!period.admit_cards_released) blocks.push('Admit cards are not released yet.');
+  if (!courses.length) blocks.push('You have no approved courses in this period.');
+  if (courses.some((c) => c.attendance_pct === null)) blocks.push('Attendance is not recorded for all your courses yet.');
+  else if (courses.length) {
+    const standing = attendanceStanding(courses.reduce((s, c) => s + c.attendance_pct, 0) / courses.length);
+    if (standing.tone === 'bad') blocks.push('Your average attendance is below 40%.');
+    const charged = await one('SELECT id FROM dues WHERE student_id = ? AND title = ?', [student.user_id, attendanceFeeTitle(period)], conn);
+    if (standing.fee && !charged) blocks.push('Your non-collegiate fee is not charged yet. Contact the administration.');
+  }
+  // A due blocks the card once its last date has passed, or when it has no last date.
+  const overdue = await q('SELECT title FROM dues WHERE student_id = ? AND paid_at IS NULL AND (due_date IS NULL OR due_date < CURDATE())', [student.user_id], conn);
+  if (overdue.length) blocks.push(`Unpaid: ${overdue.map((d) => d.title).join(', ')}.`);
+  return { period, courses, blocks };
+}
+
+const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const getSlots = (where, params, conn) => q(
+  `SELECT rs.*, c.code, c.title, c.term, t.name teacher, p.name programme, p.term_label FROM routine_slots rs JOIN offerings o ON o.id = rs.offering_id
+     JOIN courses c ON c.id = o.course_id JOIN programmes p ON p.id = c.programme_id JOIN teachers t ON t.user_id = o.teacher_id
+     JOIN periods pe ON pe.id = o.period_id AND pe.is_current WHERE ${where} ORDER BY rs.day, rs.starts`, params, conn);
+
+module.exports = { WEEK, getSlots, getAdmitCard, attendanceFeeTitle, getStudent, getRecord, promotionStatus, currentPeriod };

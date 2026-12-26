@@ -1,0 +1,5 @@
+<%- include('../partials/top', { title: 'Routine' }) %>
+<h1>Routine</h1>
+<section><h2>Classes</h2><%- include('../partials/routine') %></section>
+<section><h2>Examinations</h2><% if (!card.courses.length) { %><p class="muted">No approved courses in this period.</p><% } else { %><%- include('../partials/examtable', { courses: card.courses }) %><p><a href="/student/admit-card">Admit card</a></p><% } %></section>
+<%- include('../partials/bottom') %>

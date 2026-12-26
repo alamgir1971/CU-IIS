@@ -1,0 +1,8 @@
+<%- include('../partials/top', { title: 'Admit card' }) %>
+<div class="heading"><h1>Admit card</h1><% if (!blocks.length) { %><button type="button" class="second" data-print>Print</button><% } %></div>
+<% if (blocks.length) { %><p>Your admit card is not available yet:</p><ul><% for (const b of blocks) { %><li><%= b %></li><% } %></ul><p><a href="/student/dues">See your dues</a></p><% } else { %>
+<p class="lead">Examination, <%= period.name %></p>
+<%- include('../partials/identity') %><section><%- include('../partials/examtable') %></section>
+<div class="signs"><span>Student</span><span>Provost</span><span>Head of department</span><span>Controller of Examinations</span></div>
+<% } %>
+<%- include('../partials/bottom') %>

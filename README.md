@@ -12,7 +12,10 @@ This is not an official University of Chittagong product.
 | See results, GPA and CGPA, and print them | Enter attendance, class and exam marks | Manage teachers, courses, programmes, departments and halls |
 | See dues and receipts | Recommend scholarship applications | Open and close registration, assign course teachers |
 | Apply for scholarships | See advisees' results and dues | Publish results, promote and graduate students |
-| Update contact details | Update contact details | Dues, attendance fees, scholarships, notices, activity log |
+| See the class routine, exam schedule and course materials | See their routine and share course materials | Build the class routine and exam schedule without clashes |
+| Print the admit card and registration slip | Fill marks from a spreadsheet | Release admit cards |
+| Apply for a hall seat, request transcripts and certificates | Update contact details | Allot hall seats, handle document requests |
+| Update contact details | | Dues, attendance fees, scholarships, notices, activity log |
 
 ## Run it
 
@@ -45,13 +48,16 @@ You need [Node.js](https://nodejs.org) 20 or newer and MySQL 8 or MariaDB 10.6 o
 
 **For real use,** start from another empty database, set `ADMIN_PASSWORD` in `.env` and run `npm run db:setup` instead of `db:demo`. It adds CU's faculties, departments and halls, but no people or courses. Serve the site over HTTPS and set `COOKIE_SECURE=1`. If a reverse proxy is in front, set `TRUST_PROXY=1`.
 
+**Updating an existing copy:** after pulling new code, run `npm install`, then `npm run db:update`. It adds new tables and keeps your data. Back up the database first.
+
 ## How a term runs
 
 1. Administration starts an academic period, gives each course a teacher and opens registration.
 2. Students register, and their advisors approve.
-3. Administration closes registration. Teachers enter marks and submit them, which locks them.
-4. Administration publishes the results, or returns them to the teacher for correction.
-5. Administration opens Promotion, checks each outcome and applies it.
+3. Administration adds the class routine and exam schedule, records attendance fees and releases admit cards.
+4. Administration closes registration. Teachers enter marks and submit them, which locks them.
+5. Administration publishes the results, or returns them to the teacher for correction.
+6. Administration opens Promotion, checks each outcome and applies it.
 
 ## Academic rules
 
@@ -72,10 +78,12 @@ Not covered yet: the separate minimum for sessional and viva-voce, the extra poi
 
 The names of faculties, departments and halls come from Wikipedia (December 2026) and can be edited under Setup. The demo programmes, courses, people and marks are invented.
 
+[docs/ROADMAP.md](docs/ROADMAP.md) compares this system with others and suggests what to build next.
+
 ## Tests
 
 Create a second database whose name ends in `_test`, by default `cu_iis_test`, and give the same user access to it. **The tests erase it.** Then run `npm test`.
 
 ## Code
 
-`db/schema.sql` has the tables, `src/routes/` has one file per role, `src/grading.js` and `src/records.js` have the academic rules, and `views/` has the pages.
+`db/schema.sql` has the first tables and `db/updates/` has later changes to them, `src/routes/` has one file per role, `src/grading.js` and `src/records.js` have the academic rules, and `views/` has the pages.

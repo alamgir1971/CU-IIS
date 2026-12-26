@@ -1,0 +1,6 @@
+<%- include('../partials/top', { title: 'Hall' }) %>
+<h1>Hall</h1><% if (!student.hall) { %><p class="muted">You are not attached to a hall yet.</p><% } else { %>
+<p class="lead"><%= student.hall %>. <%= student.residency === 'resident' ? `You are a resident${student.room ? `, room ${student.room}` : ''}.` : 'You are attached but have no seat.' %></p>
+<% if (applications.length) { %><section><h2>Your applications</h2><ul class="feed"><% for (const a of applications) { %><li><span><%= a.hall %> <span class="tag <%= a.status === 'allotted' ? 'good' : a.status %>"><%= a.status %></span></span><time><%= day(a.created_at) %></time></li><% } %></ul></section><% } %>
+<% if (student.residency === 'attached' && student.status === 'active' && !applications.some((a) => a.status === 'pending')) { %><section><h2>Apply for a seat</h2><p>The hall sees your result, your family income and your reason.</p><form method="post" class="stack"><%- include('../partials/csrf') %><label>Monthly family income (Tk) <input type="number" name="family_income" min="0" required></label><label>Why do you need a seat? <textarea name="reason" rows="4" maxlength="1000" required></textarea></label><button>Apply</button></form></section><% } %><% } %>
+<%- include('../partials/bottom') %>

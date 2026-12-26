@@ -1,0 +1,5 @@
+<% if (!slots.length) { %><p class="muted">No classes are scheduled yet.</p><% } else { %>
+<div class="scroll"><table><thead><tr><th>Day</th><th>Time</th><th>Course</th><th><%= user.role === 'teacher' ? 'For' : 'Teacher' %></th><th>Room</th><% if (user.role === 'admin') { %><th></th><% } %></tr></thead><tbody>
+<% for (const d of week) for (const [i, s] of slots.filter((x) => x.day === d).entries()) { %><tr><td><%= i ? '' : d %></td><td><%= clock(s.starts) %> to <%= clock(s.ends) %></td><td><%= s.code %> <%= s.title %></td><td><%= user.role === 'teacher' ? `${s.programme}, ${s.term_label} ${s.term}` : s.teacher %></td><td><%= s.room %></td>
+<% if (user.role === 'admin') { %><td><form method="post" action="/admin/routine/delete"><%- include('csrf') %><input type="hidden" name="id" value="<%= s.id %>"><input type="hidden" name="programme_id" value="<%= programme.id %>"><input type="hidden" name="term" value="<%= term %>"><button class="plain" aria-label="Remove <%= s.code %>, <%= s.day %>">Remove</button></form></td><% } %></tr><% } %>
+</tbody></table></div><% } %>

@@ -2,7 +2,7 @@ const express = require('express');
 const { parse } = require('csv-parse/sync');
 const { q, one, tx, notify, audit } = require('../db');
 const { hashPassword, temporaryPassword } = require('../auth');
-const { getStudent, getRecord, promotionStatus, currentPeriod } = require('../records');
+const { getStudent, getRecord, promotionStatus, currentPeriod, attendanceFeeTitle } = require('../records');
 const { attendanceStanding } = require('../grading');
 const { UserError, text, number, date, choice, ids } = require('../input');
 
@@ -123,7 +123,10 @@ router.post('/students/:id', async (req, res) => {
   const b = req.body;
   const s = await getStudent(idOf(req.params.id));
   if (!s) throw new UserError('Student not found.');
-  await q('UPDATE students SET name=?, session=?, advisor_id=?, hall_id=?, residency=?, status=?, current_term=? WHERE user_id=?', [
+  // A student who changes hall or stops being resident no longer has the old room.
+  await q(`UPDATE students SET room = IF(residency = 'resident' AND ? = 'resident' AND hall_id <=> ?, room, NULL),
+             name=?, session=?, advisor_id=?, hall_id=?, residency=?, status=?, current_term=? WHERE user_id=?`, [
+    b.residency, idOf(b.hall_id) || null,
     text(b, 'name', { label: 'Name', max: 120, required: true }), text(b, 'session', { label: 'Session', required: true, pattern: SESSION }),
     idOf(b.advisor_id) || null, idOf(b.hall_id) || null, choice(b, 'residency', ['attached', 'resident'], 'residency'),
     choice(b, 'status', ['active', 'graduated', 'dropped'], 'status'),
@@ -352,7 +355,7 @@ async function attendance(conn) {
        FROM registrations r JOIN offerings o ON o.id = r.offering_id JOIN students s ON s.user_id = r.student_id
        JOIN users u ON u.id = s.user_id JOIN programmes p ON p.id = s.programme_id
       WHERE o.period_id = ? AND r.status = 'approved' GROUP BY s.user_id ORDER BY u.login_id`, [period.id], conn);
-  const title = `Non-collegiate fee ${period.name}`;
+  const title = attendanceFeeTitle(period);
   const charged = new Set((await q('SELECT student_id FROM dues WHERE title = ?', [title], conn)).map((d) => d.student_id));
   return { period, title, list: list.map((s) => ({ ...s, ...attendanceStanding(s.average), charged: charged.has(s.user_id), complete: s.recorded === s.courses })) };
 }
@@ -519,5 +522,8 @@ router.post('/setup/:kind', async (req, res) => {
   await log(req, `${id ? 'Updated' : 'Added'} ${kind} ${name}`);
   res.done('/admin/setup', 'Saved.');
 });
+
+router.use(require('./admin-schedule'));
+router.use(require('./admin-services'));
 
 module.exports = router;

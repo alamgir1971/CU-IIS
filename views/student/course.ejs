@@ -1,0 +1,4 @@
+<%- include('../partials/top', { title: course.code }) %>
+<h1><%= course.code %>: <%= course.title %></h1><p class="lead"><%= course.period %>, <%= course.credit %> credit. <%= course.teacher %><% if (course.email) { %>, <a href="mailto:<%= course.email %>"><%= course.email %></a><% } %></p>
+<section><h2>Materials</h2><% if (!materials.length) { %><p class="muted">Your teacher has not shared any material yet.</p><% } %><ul class="feed"><% for (const m of materials) { %><li><a href="<%= m.url %>" rel="noopener noreferrer"><%= m.title %></a><time><%= day(m.created_at) %></time></li><% } %></ul></section>
+<%- include('../partials/bottom') %>

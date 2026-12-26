@@ -7,11 +7,12 @@
 <div class="scroll"><table>
   <thead><tr><th>Code</th><th>Title</th><th class="n">Credit</th><th>Teacher</th><th>Type</th><th class="n">Attendance</th><th>Status</th><th></th></tr></thead>
   <tbody><% for (const r of mine) { %><tr>
-    <td><%= r.code %></td><td><%= r.title %></td><td class="n"><%= r.credit %></td><td><%= r.teacher %></td><td><%= r.kind %></td>
+    <td><% if (r.status === 'approved') { %><a href="/student/courses/<%= r.offering_id %>"><%= r.code %></a><% } else { %><%= r.code %><% } %><% if (r.materials && r.status === 'approved') { %> <span class="muted">(<%= r.materials %> material<%= r.materials === 1 ? '' : 's' %>)</span><% } %></td><td><%= r.title %></td><td class="n"><%= r.credit %></td><td><%= r.teacher %></td><td><%= r.kind %></td>
     <td class="n"><%= r.attendance_pct === null ? '-' : r.attendance_pct + '%' %></td><td><span class="tag <%= r.status %>"><%= r.status %></span></td>
     <td><% if (r.status === 'pending' && period.registration_open) { %><form method="post" action="/student/courses/withdraw"><%- include('../partials/csrf') %><input type="hidden" name="id" value="<%= r.id %>"><button class="plain" aria-label="Withdraw <%= r.code %>">Withdraw</button></form><% } %></td>
   </tr><% } %></tbody>
 </table></div>
+<p><a href="/student/slip">Registration slip</a></p>
 <% if (average !== null) { %><p>Average attendance: <b><%= average.toFixed(1) %>%</b> <span class="tag <%= standing.tone %>"><%= standing.label %></span></p><% } %>
 <% } %></section>
 <% if (open) { %>

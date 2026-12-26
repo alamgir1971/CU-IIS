@@ -54,7 +54,8 @@ router.get('/courses', async (req, res) => {
   const period = await currentPeriod();
   const open = Boolean(period?.registration_open) && req.student.status === 'active';
   const mine = period ? await q(
-    `SELECT r.*, c.code, c.title, c.credit, t.name teacher, o.status offering_status
+    `SELECT r.*, c.code, c.title, c.credit, t.name teacher, o.status offering_status,
+            (SELECT COUNT(*) FROM course_materials m WHERE m.offering_id = o.id) materials
        FROM registrations r JOIN offerings o ON o.id = r.offering_id JOIN courses c ON c.id = o.course_id
        JOIN teachers t ON t.user_id = o.teacher_id
       WHERE r.student_id = ? AND o.period_id = ? ORDER BY c.code`, [req.user.id, period.id]) : [];
@@ -116,5 +117,7 @@ router.post('/scholarships', async (req, res) => {
   });
   res.done('/student/scholarships', 'Application sent to your advisor.');
 });
+
+router.use(require('./student-services'));
 
 module.exports = router;

@@ -1,0 +1,7 @@
+<%- include('../partials/top', { title: 'Routine' }) %>
+<h1>Class routine</h1>
+<% if (!period || !programme) { %><p class="flash warn">You need a <a href="/admin/setup">programme</a> and an <a href="/admin/periods">academic period</a> first.</p><% } else { %><%- include('../partials/pickprogramme', { programmes, programme, term }) %>
+<% if (!offerings.length) { %><p class="muted">No courses are offered here in <%= period.name %>. <a href="/admin/periods?programme=<%= programme.id %>">Assign teachers</a></p><% } else { %><form method="post" class="grid item"><%- include('../partials/csrf') %><input type="hidden" name="programme_id" value="<%= programme.id %>"><input type="hidden" name="term" value="<%= term %>">
+<label>Course <select name="offering_id"><% for (const o of offerings) { %><option value="<%= o.id %>"><%= o.code %>, <%= o.teacher %></option><% } %></select></label><label>Day <select name="day"><% for (const d of week) { %><option><%= d %></option><% } %></select></label><label>Starts <input type="time" name="starts" required></label><label>Ends <input type="time" name="ends" required></label><label>Room <input name="room" required maxlength="60"></label><button>Add class</button></form><% } %>
+<%- include('../partials/routine') %><p class="muted">A class is refused if its teacher, its room or its students already have another class at that time.</p><% } %>
+<%- include('../partials/bottom') %>

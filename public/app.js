@@ -23,3 +23,31 @@ if (badge) {
 const side = document.querySelector('.side');
 const here = side?.querySelector('[aria-current]');
 if (here) side.scrollLeft = here.offsetLeft - 16;
+
+// Fill the marks table from a CSV file. Nothing is saved until the teacher presses a button.
+const marksFile = document.querySelector('[data-marks]');
+if (marksFile) {
+  marksFile.addEventListener('change', async () => {
+    const status = document.getElementById('marks-status');
+    if (!marksFile.files[0]) return;
+    const [head, ...lines] = (await marksFile.files[0].text()).replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim());
+    const cells = (line) => line.split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
+    const columns = cells(head || '').map((c) => c.toLowerCase());
+    if (!columns.includes('student_id')) { status.textContent = 'The file needs a student_id column.'; return; }
+    const rows = new Map([...document.querySelectorAll('[data-student]')].map((r) => [r.dataset.student, r]));
+    const unknown = [];
+    let filled = 0;
+    for (const line of lines) {
+      const data = Object.fromEntries(cells(line).map((v, i) => [columns[i], v]));
+      const row = rows.get(data.student_id);
+      if (!row) { unknown.push(data.student_id); continue; }
+      for (const [column, field] of [['attendance', 'attendance_'], ['class_marks', 'ca_'], ['exam_marks', 'exam_']]) {
+        const input = row.querySelector(`[name^="${field}"]`);
+        if (column in data && !input.disabled) input.value = data[column];
+      }
+      if ('absent' in data) row.querySelector('[name^="absent_"]').checked = ['1', 'yes', 'x'].includes(data.absent.toLowerCase());
+      filled += 1;
+    }
+    status.textContent = `Filled ${filled} student(s). ${unknown.length ? `Not in this course: ${unknown.join(', ')}. ` : ''}Check the marks, then save.`;
+  });
+}

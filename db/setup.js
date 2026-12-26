@@ -6,6 +6,7 @@ const mysql = require('mysql2/promise');
 const { config, pool, q, one } = require('../src/db');
 const { gradeMarks } = require('../src/grading');
 const bcrypt = require('bcryptjs');
+const applyUpdates = require('./updates');
 
 const demo = process.argv.includes('--demo');
 const DEMO_PASSWORD = 'demo1234';
@@ -77,6 +78,13 @@ async function addDemo() {
   }
   for (const [i, c] of second.entries()) await offer(c, now, i % 2 ? t2 : t1, 'open');
   for (const c of economics) await offer(c, now, t3, 'open');
+  const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday'];
+  for (const [i, c] of second.entries()) {
+    const o = await one('SELECT id FROM offerings WHERE course_id = ? AND period_id = ?', [c, now]);
+    await q('INSERT INTO routine_slots (offering_id, day, starts, ends, room) VALUES (?,?,?,?,?)', [o.id, days[i], '10:00', '11:30', 'Room 201']);
+    await q('UPDATE offerings SET exam_at = ?, exam_room = ? WHERE id = ?', [`2027-01-${10 + i * 3} 10:00:00`, 'Exam Hall 1', o.id]);
+  }
+  await q('UPDATE halls SET seats = 2');
 
   // Share of full marks each demo student got in the four courses of semester 1.
   const marks = [[0.86, 0.9, 0.78, 0.82], [0.71, 0.8, 0.43, 0.66], [0.64, 0.7, 0.35, 0.58], [0.92, 0.95, 0.88, 0.81]];
@@ -112,6 +120,7 @@ async function main() {
   const conn = await mysql.createConnection({ ...config, multipleStatements: true });
   await conn.query(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
   await conn.end();
+  await applyUpdates();
   await base();
   await addUser('admin', 'admin', adminPassword, !demo);
   if (demo) await addDemo();

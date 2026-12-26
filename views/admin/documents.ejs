@@ -1,0 +1,5 @@
+<%- include('../partials/top', { title: 'Documents' }) %>
+<h1>Document requests</h1><p>A document can be released only when the student has no unpaid dues.</p><% if (!list.length) { %><p class="muted">No requests are waiting.</p><% } %>
+<% for (const d of list) { %><form method="post" class="item"><%- include('../partials/csrf') %><input type="hidden" name="id" value="<%= d.id %>"><h3><%= d.kind %> for <%= d.name %> (<%= d.login_id %>)</h3><p><%= d.purpose %>. Requested <%= day(d.created_at) %>. <a href="/admin/students/<%= d.student_id %>/transcript">See results</a><% if (d.unpaid) { %> <span class="tag warn">Unpaid dues <%= money(d.unpaid) %></span><% } %></p>
+<% if (d.status === 'pending') { %><div class="row"><label>Note to the student <input name="note" maxlength="300"></label><button name="decision" value="ready" <%= d.unpaid ? 'disabled' : '' %>>Ready to collect</button><button name="decision" value="rejected" class="second">Reject</button></div><% } else { %><button name="decision" value="delivered">Handed over</button><% } %></form><% } %>
+<%- include('../partials/bottom') %>

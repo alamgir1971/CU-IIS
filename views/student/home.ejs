@@ -13,7 +13,7 @@
   <section><h2>Your details</h2>
     <dl class="facts">
       <dt>Department</dt><dd><%= student.department %></dd><dt>Faculty</dt><dd><%= student.faculty %></dd><dt>Session</dt><dd><%= student.session %></dd>
-      <dt>Hall</dt><dd><%= student.hall ? `${student.hall} (${student.residency})` : '-' %></dd>
+      <dt>Hall</dt><dd><%= student.hall ? `${student.hall} (${student.residency}${student.room ? `, room ${student.room}` : ''})` : '-' %></dd>
       <dt>Advisor</dt><dd><% if (student.advisor) { %><%= student.advisor %>, <%= student.advisor_designation %><% if (student.advisor_email) { %><br><a href="mailto:<%= student.advisor_email %>"><%= student.advisor_email %></a><% } %><% if (student.advisor_phone) { %><br><%= student.advisor_phone %><% } %><% } else { %>Not assigned<% } %></dd>
     </dl>
   </section>

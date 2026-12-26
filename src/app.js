@@ -27,6 +27,7 @@ app.use(async (req, res, next) => {
     user: req.user, csrf: req.csrf, path: req.path, flash: null, unread: 0,
     money: (n) => `৳${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`,
     fixed: (n) => (n === null || n === undefined ? '-' : Number(n).toFixed(2)),
+    clock: (t) => (t ? String(t).slice(-8, -3) : ''),
     day: (d) => (d ? new Date(`${String(d).slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '-'),
   });
   if (req.cookies.flash) {
