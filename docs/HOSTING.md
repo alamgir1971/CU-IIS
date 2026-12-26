@@ -56,6 +56,29 @@ Use the part that matches your server. If the installer named another port, use 
 
 **A control panel (CloudPanel, Plesk, cPanel and others).** Add a site of the type "reverse proxy" for `iis.mdalamgir.com` with the target `http://127.0.0.1:3100`. Then issue a Let's Encrypt certificate for that site in the panel. Do not edit the web server's files by hand, because the panel can overwrite them.
 
+**A web server that itself runs in Docker** (`sudo docker ps` shows a container on ports 80 and 443). It cannot reach `127.0.0.1:3100`, so put the system on its Docker network. Find the network's name:
+
+```
+sudo docker ps --filter publish=443 --format '{{.Names}}: {{.Networks}}'
+```
+
+Create `/opt/cu-iis/compose.override.yaml` with this, using that name in the last line:
+
+```yaml
+services:
+  app:
+    networks:
+      default:
+      proxy:
+        aliases: [cu-iis]
+networks:
+  proxy:
+    external: true
+    name: NETWORK_NAME
+```
+
+Run `sudo docker compose up -d app`. Then add `iis.mdalamgir.com` to that web server with the target `http://cu-iis:3000` and an HTTPS certificate. It must pass on the `Host` and `X-Forwarded-For` headers. If it is nginx, reload it after each update of this system, because it remembers the old container's address.
+
 **nginx without a panel, on Ubuntu or Debian:**
 
 ```
