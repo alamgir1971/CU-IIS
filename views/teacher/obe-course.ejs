@@ -1,0 +1,9 @@
+<%- include('../partials/top', { title: offering.code }) %>
+<% const o = offering; const url = `/teacher/courses/${o.id}`; %>
+<h1><%= o.code %>: <%= o.title %></h1>
+<p class="lead"><%= o.programme %>, <%= o.term_label %> <%= o.term %>. <%= o.period %>. <%= o.credit %> credit. Formative <%= o.ca_max %>, summative <%= o.exam_max %>.</p>
+<p class="buttons"><a class="button <%= setupReady ? 'second' : '' %>" href="<%= url %>/setup">Set-up</a><% if (setupReady) { %><a class="button <%= submitted.has(0) ? 'second' : '' %>" href="<%= url %>/formative"><%= o.obe_kind === 'theory' ? 'Formative marks' : 'Marks' %></a><% } %></p>
+<section><h2>Progress</h2><%- include('../partials/obe-steps') %></section>
+<% if (o.status !== 'open') { %><section><h2>Result</h2><%- include('../partials/obe-result') %></section><% } %>
+<%- include('../partials/materials') %>
+<%- include('../partials/bottom') %>

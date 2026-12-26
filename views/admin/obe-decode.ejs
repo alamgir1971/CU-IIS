@@ -1,0 +1,12 @@
+<%- include('../partials/top', { title: `Decoding, ${offering.code}` }) %>
+<% const byId = new Map(rows.map((r) => [r.id, r])); const open = offering.status === 'open'; const missing = rows.filter((r) => !r.script); %>
+<p><a href="/admin/obe/<%= offering.id %>">Back to <%= offering.code %></a></p>
+<h1>Decoding <%= offering.code %></h1>
+<p>Every script has its final mark. Give the student ID of each one. Once all scripts are decoded, a student with no script is counted as absent (X).</p>
+<% if (open) { %><details class="item"><summary>Fill from a spreadsheet</summary><p>Use a CSV file with the columns <code>code,student_id</code>. Check the page, then save.</p><label>File <input type="file" accept=".csv,text/csv" data-marks></label><p id="marks-status" role="status"></p></details><% } %>
+<form method="post"><%- include('../partials/csrf') %><datalist id="ids"><% for (const r of rows) { %><option value="<%= r.login_id %>"><%= r.name %></option><% } %></datalist>
+<div class="scroll"><table class="marks"><thead><tr><th>Script</th><th class="n">Examiner 1</th><th class="n">Examiner 2</th><th class="n">Examiner 3</th><th>Averaged</th><th class="n">Summative</th><th>Student ID</th><th>Name</th></tr></thead><tbody>
+<% for (const s of scripts) { const r = byId.get(s.registration_id); %><tr data-key="<%= s.code %>"><td><b><%= s.code %></b></td><% for (const t of s.totals) { %><td class="n"><%= t ?? '' %></td><% } %><td>Examiners <%= s.used.map((n) => n + 1).join(' and ') %></td><td class="n"><b><%= s.summative %></b></td><td><input name="student_<%= s.id %>" data-col="student_id" list="ids" maxlength="20" autocomplete="off" value="<%= r ? r.login_id : '' %>" aria-label="Student ID of script <%= s.code %>" <%= open ? '' : 'disabled' %>></td><td><%= r ? r.name : '' %></td></tr><% } %></tbody></table></div>
+<% if (open) { %><button>Save student IDs</button><% } %></form>
+<% if (missing.length) { %><section><h2>Students without a script</h2><p><%= missing.map((r) => `${r.login_id} ${r.name}`).join(', ') %></p></section><% } %>
+<%- include('../partials/bottom') %>

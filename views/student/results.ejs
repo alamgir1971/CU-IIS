@@ -13,4 +13,5 @@
 <% } %>
 <p class="muted">The best attempt counts when a course is taken more than once. This page is for information and is not an official transcript.</p>
 <% } %>
+<% if (typeof clos !== 'undefined' && clos.length) { %><section class="keep"><h2>Course learning outcomes</h2><%- include('../partials/clo-table', { list: clos }) %></section><% } %>
 <%- include('../partials/bottom') %>

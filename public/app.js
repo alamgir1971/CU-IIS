@@ -24,7 +24,7 @@ const side = document.querySelector('.side');
 const here = side?.querySelector('[aria-current]');
 if (here) side.scrollLeft = here.offsetLeft - 16;
 
-// Fill the marks table from a CSV file. Nothing is saved until the teacher presses a button.
+// Fill a marks table from a CSV file. The first column names the row, the others match data-col. Nothing is saved until a button is pressed.
 const marksFile = document.querySelector('[data-marks]');
 if (marksFile) {
   marksFile.addEventListener('change', async () => {
@@ -33,21 +33,42 @@ if (marksFile) {
     const [head, ...lines] = (await marksFile.files[0].text()).replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim());
     const cells = (line) => line.split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
     const columns = cells(head || '').map((c) => c.toLowerCase());
-    if (!columns.includes('student_id')) { status.textContent = 'The file needs a student_id column.'; return; }
-    const rows = new Map([...document.querySelectorAll('[data-student]')].map((r) => [r.dataset.student, r]));
+    if (!['student_id', 'code'].includes(columns[0])) { status.textContent = 'The first column of the file must be student_id or code.'; return; }
+    const rows = new Map([...document.querySelectorAll('[data-key]')].map((r) => [r.dataset.key.toLowerCase(), r]));
     const unknown = [];
     let filled = 0;
     for (const line of lines) {
-      const data = Object.fromEntries(cells(line).map((v, i) => [columns[i], v]));
-      const row = rows.get(data.student_id);
-      if (!row) { unknown.push(data.student_id); continue; }
-      for (const [column, field] of [['attendance', 'attendance_'], ['class_marks', 'ca_'], ['exam_marks', 'exam_']]) {
-        const input = row.querySelector(`[name^="${field}"]`);
-        if (column in data && !input.disabled) input.value = data[column];
+      const values = cells(line);
+      const row = rows.get(values[0].toLowerCase());
+      if (!row) { unknown.push(values[0]); continue; }
+      for (const input of row.querySelectorAll('[data-col]')) {
+        const at = columns.indexOf(input.dataset.col.toLowerCase());
+        if (at < 0 || input.disabled) continue;
+        if (input.type === 'checkbox') input.checked = ['1', 'yes', 'x'].includes((values[at] || '').toLowerCase());
+        else input.value = values[at] || '';
       }
-      if ('absent' in data) row.querySelector('[name^="absent_"]').checked = ['1', 'yes', 'x'].includes(data.absent.toLowerCase());
+      addUp(row);
       filled += 1;
     }
-    status.textContent = `Filled ${filled} student(s). ${unknown.length ? `Not in this course: ${unknown.join(', ')}. ` : ''}Check the marks, then save.`;
+    status.textContent = `Filled ${filled} row(s). ${unknown.length ? `Not on this page: ${unknown.join(', ')}. ` : ''}Check the marks, then save.`;
   });
+}
+
+// Running totals. A row shows its total rounded up, as the server does.
+function addUp(row) {
+  const out = row.querySelector('[data-total]');
+  if (!out) return;
+  const typed = [...row.querySelectorAll('[data-mark]')].filter((i) => i.value !== '');
+  out.textContent = typed.length ? Math.ceil(typed.reduce((s, i) => s + Number(i.value), 0) - 1e-9) : '-';
+}
+for (const row of document.querySelectorAll('[data-key]')) row.addEventListener('input', () => addUp(row));
+
+// The set-up page shows how many marks are placed so far.
+for (const box of document.querySelectorAll('[data-sums]')) {
+  const show = () => {
+    const placed = [...box.querySelectorAll('[data-place]')].reduce((s, i) => s + Number(i.value || 0), 0);
+    box.querySelector('[data-placed]').textContent = Math.round(placed * 100) / 100;
+  };
+  box.addEventListener('input', show);
+  show();
 }

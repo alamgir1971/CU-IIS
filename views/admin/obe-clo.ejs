@@ -1,0 +1,16 @@
+<%- include('../partials/top', { title: `Class CLO report, ${offering.code}` }) %>
+<%- include('../partials/sheet-tools', { back: `/admin/obe/${offering.id}`, final: offering.status !== 'open' }) %>
+<%
+const o = offering;
+const mean = (list) => { const l = list.filter((v) => typeof v === 'number'); return l.length ? l.reduce((a, b) => a + b, 0) / l.length : null; };
+const seen = rows.filter((r) => r.total !== null);
+const bands = [90, 80, 70, 60, 50, 40, 30, 20, 10, 0].map((b) => [b === 90 ? '90th (top tenth)' : cohortName(b), seen.filter((r) => r.cohort === b)]).filter(([, l]) => l.length);
+const achieved = clos.filter((c) => c.achieved).length;
+-%>
+<article class="sheet a4p"><header class="centre"><h1><%= university %></h1><p><b><%= o.department %></b></p><h2>Class CLO attainment report<%= o.status === 'open' ? ' (provisional)' : '' %></h2><p><%= o.programme %>, <%= o.term_label %> <%= o.term %>, <%= o.period %></p></header>
+<p class="whose"><span><b>Course:</b> <%= o.code %>, <%= o.title %></span><span><b>Course teacher:</b> <%= o.teacher %></span><span><b>Students assessed:</b> <%= seen.length %></span></p>
+<p class="small">A student attains an outcome with <%= o.clo_attain %>% or more of the marks linked to it (<%= o.clo_formative %>% formative, <%= 100 - o.clo_formative %>% summative). The class achieves it when at least <%= o.clo_class %>% of students attain it.</p>
+<section><h2>Attainment of the class</h2><div class="scroll"><table class="ruled"><thead><tr><th>CLO</th><th>Assessed through</th><th class="n">Mean</th><th class="n">Students attaining</th><th class="n">Share</th><th>Status</th></tr></thead><tbody><% for (const c of clos) { %><tr><td>CLO<%= c.clo %></td><td><%= items.filter((i) => i.clo === c.clo).map((i) => i.label).join(', ') || 'Nothing' %></td><td class="n"><%= percent(c.mean) %></td><td class="n"><%= c.attaining %> of <%= c.assessed %></td><td class="n"><%= percent(c.share) %></td><td><b><%= !c.assessed ? 'Not assessed' : c.achieved ? 'Achieved' : 'Not achieved' %></b></td></tr><% } %></tbody></table></div><p><b><%= achieved %> of <%= clos.length %></b> outcomes achieved.</p></section>
+<% if (bands.length) { %><section><h2>Attainment by class position</h2><div class="scroll"><table class="ruled"><thead><tr><th>Position on the course total</th><th class="n">Students</th><% for (const c of clos) { %><th class="n">CLO<%= c.clo %></th><% } %><th class="n">Mean total</th><th class="n"><%= o.term_label %> GPA</th><th class="n">CLOs attained</th></tr></thead><tbody><% for (const [name, list] of [...bands, ['Whole class', seen]]) { %><tr><td><%= name %></td><td class="n"><%= list.length %></td><% for (const c of clos) { %><td class="n"><%= percent(mean(list.map((r) => r.clos[c.clo - 1]))) %></td><% } %><td class="n"><%= mean(list.map((r) => r.total)).toFixed(1) %></td><td class="n"><%= fixed(mean(list.map((r) => gpas.get(r.student_id)))) %></td><td class="n"><%= mean(list.map((r) => r.attained)).toFixed(1) %></td></tr><% } %></tbody></table></div></section><% } %>
+<div class="signs"><span>Course teacher</span><span>Chairman, examination committee</span><span>Chairman of the department</span></div></article>
+<%- include('../partials/bottom') %>

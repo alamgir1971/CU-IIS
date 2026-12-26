@@ -7,17 +7,15 @@
 <% if (editable) { %><details class="item"><summary>Fill from a spreadsheet</summary><p>Download the <a href="/teacher/courses/<%= offering.id %>/marks.csv">marks file</a>, fill it in, save it as CSV and choose it here. Check the numbers below, then save.</p><label>Marks file <input type="file" accept=".csv,text/csv" data-marks></label><p id="marks-status" role="status"></p></details><% } %>
 <form method="post"><%- include('../partials/csrf') %>
 <div class="scroll"><table class="marks"><thead><tr><th>ID</th><th>Name</th><th>Attendance %</th><th>Class marks (<%= offering.ca_max %>)</th><th>Exam marks (<%= offering.exam_max %>)</th><th>Absent in exam</th><th class="n">Grade</th></tr></thead>
-<tbody><% for (const r of rows) { const dis = editable ? '' : 'disabled'; %><tr data-student="<%= r.login_id %>">
+<tbody><% for (const r of rows) { const dis = editable ? '' : 'disabled'; %><tr data-key="<%= r.login_id %>">
   <td><%= r.login_id %></td><td><%= r.name %></td>
-  <td><input type="number" name="attendance_<%= r.id %>" min="0" max="100" step="any" value="<%= r.attendance_pct ?? '' %>" <%= dis %> aria-label="Attendance, <%= r.login_id %>"></td>
-  <td><input type="number" name="ca_<%= r.id %>" min="0" max="<%= offering.ca_max %>" step="any" value="<%= r.ca_marks ?? '' %>" <%= dis || (offering.ca_max ? '' : 'disabled') %> aria-label="Class marks, <%= r.login_id %>"></td>
-  <td><input type="number" name="exam_<%= r.id %>" min="0" max="<%= offering.exam_max %>" step="any" value="<%= r.exam_marks ?? '' %>" <%= dis || (offering.exam_max ? '' : 'disabled') %> aria-label="Exam marks, <%= r.login_id %>"></td>
-  <td><input type="checkbox" name="absent_<%= r.id %>" value="1" <%= r.absent ? 'checked' : '' %> <%= dis %> aria-label="Absent, <%= r.login_id %>"></td>
+  <td><input type="number" data-col="attendance" name="attendance_<%= r.id %>" min="0" max="100" step="any" value="<%= r.attendance_pct ?? '' %>" <%= dis %> aria-label="Attendance, <%= r.login_id %>"></td>
+  <td><input type="number" data-col="class_marks" name="ca_<%= r.id %>" min="0" max="<%= offering.ca_max %>" step="any" value="<%= r.ca_marks ?? '' %>" <%= dis || (offering.ca_max ? '' : 'disabled') %> aria-label="Class marks, <%= r.login_id %>"></td>
+  <td><input type="number" data-col="exam_marks" name="exam_<%= r.id %>" min="0" max="<%= offering.exam_max %>" step="any" value="<%= r.exam_marks ?? '' %>" <%= dis || (offering.exam_max ? '' : 'disabled') %> aria-label="Exam marks, <%= r.login_id %>"></td>
+  <td><input type="checkbox" data-col="absent" name="absent_<%= r.id %>" value="1" <%= r.absent ? 'checked' : '' %> <%= dis %> aria-label="Absent, <%= r.login_id %>"></td>
   <td class="n"><b><%= r.letter || '-' %></b></td></tr><% } %></tbody></table></div>
 <% if (editable) { %><p class="buttons"><button name="action" value="save" class="second">Save draft</button><button name="action" value="submit" <%= offering.registration_open ? 'disabled' : '' %>>Submit marks</button></p>
 <p class="muted"><%= offering.registration_open ? 'You can submit after course registration closes.' : 'Submitted marks are locked. Students see them after the administration publishes them.' %></p><% } %>
 </form><% } %>
-<section><h2>Course materials</h2>
-<% for (const m of materials) { %><form method="post" action="/teacher/courses/<%= offering.id %>/materials/delete" class="buttons"><%- include('../partials/csrf') %><input type="hidden" name="id" value="<%= m.id %>"><a href="<%= m.url %>" rel="noopener noreferrer"><%= m.title %></a><button class="plain" aria-label="Remove <%= m.title %>">Remove</button></form><% } %>
-<form method="post" action="/teacher/courses/<%= offering.id %>/materials" class="row"><%- include('../partials/csrf') %><label>Title <input name="title" required maxlength="160"></label><label>Link <input name="url" type="url" required maxlength="500" placeholder="https://drive.google.com/..."></label><button class="second">Add</button></form></section>
+<%- include('../partials/materials') %>
 <%- include('../partials/bottom') %>
