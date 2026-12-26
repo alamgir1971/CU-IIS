@@ -1,0 +1,1 @@
+<table class="ruled small"><thead><tr><th>Marks</th><th>Grade</th><th class="n">Point</th></tr></thead><tbody><% scale.forEach(([min, letter, point], i) => { %><tr><td><%= !i ? `${min}% and above` : min ? `${min}% to less than ${scale[i - 1][0]}%` : `Less than ${scale[i - 1][0]}%` %></td><td><%= letter %></td><td class="n"><%= fixed(point) %></td></tr><% }) %></tbody></table>

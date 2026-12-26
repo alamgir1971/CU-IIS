@@ -1,0 +1,17 @@
+<% const o = offering; const what = !sheet.n ? (sheet.practical ? 'Marks' : 'Formative marks') : `Examiner ${sheet.n}`; const dis = sheet.closed ? 'disabled' : ''; const hasOr = sheet.items.some((i) => i.alternative); %>
+<%- include('../partials/top', { title: `${what}, ${o.code}` }) %>
+<p><a href="<%= back %>">Back</a></p>
+<h1><%= o.code %>: <%= what %></h1>
+<p class="lead"><%= o.title %>. <%= o.period %>.<%= sheet.n && sheet.examiner ? ` ${sheet.examiner}.` : '' %></p>
+<% if (sheet.closed) { %><p class="flash <%= sheet.submitted ? 'good' : 'warn' %>"><%= sheet.closed %></p><% } %>
+<% if (sheet.rows.length && setupReady) { %>
+<p><%= sheet.n ? 'Each total is rounded up to a whole mark. Leave a question empty if the student did not answer it.' : 'The formative total is rounded up to a whole mark.' %><%= hasOr ? ' Shaded columns are the "or" versions: enter marks only under the version the student answered.' : '' %></p>
+<% if (!sheet.closed) { %><details class="item"><summary>Fill from a spreadsheet</summary><p>Download the <a href="?format=csv">marks file</a>, fill it in, save it as CSV and choose it here. Check the numbers below, then save.</p><label>Marks file <input type="file" accept=".csv,text/csv" data-marks></label><p id="marks-status" role="status"></p></details><% } %>
+<form method="post"><%- include('../partials/csrf') %>
+<div class="scroll"><table class="marks tight"><thead><tr><th><%= sheet.n ? 'Script' : 'ID' %></th><% if (!sheet.n) { %><th>Name</th><th>Attendance %</th><% } %><% for (const i of sheet.items) { %><th class="<%= i.alternative ? 'or' : '' %>"><%= i.label %> <small>(<%= i.max_marks %><%= i.clo ? `, CLO${i.clo}` : '' %>)</small></th><% } %><% if (sheet.practical) { %><th>Absent</th><% } %><th class="n">Total</th></tr></thead>
+<tbody><% for (const r of sheet.rows) { const sum = [...r.marks.values()].reduce((a, b) => a + b, 0); %><tr data-key="<%= r.key %>"><td><b><%= r.key %></b></td><% if (!sheet.n) { %><td><%= r.name %></td><td><input type="number" step="any" min="0" max="100" name="pct_<%= r.id %>" data-col="attendance_percent" value="<%= r.attendance_pct ?? '' %>" aria-label="Attendance %, <%= r.key %>" <%= dis %>></td><% } %>
+<% for (const i of sheet.items) { %><td class="<%= i.alternative ? 'or' : '' %>"><input type="number" step="any" min="0" max="<%= i.max_marks %>" name="m_<%= r.id %>_<%= i.id %>" data-mark data-col="<%= i.label %>" value="<%= r.marks.get(i.id) ?? '' %>" aria-label="<%= i.label %>, <%= r.key %>" <%= dis %>></td><% } %>
+<% if (sheet.practical) { %><td><input type="checkbox" name="absent_<%= r.id %>" data-col="absent" value="1" <%= r.absent ? 'checked' : '' %> aria-label="Absent, <%= r.key %>" <%= dis %>></td><% } %><td class="n"><b data-total><%= r.marks.size ? Math.ceil(sum - 1e-9) : '-' %></b></td></tr><% } %></tbody></table></div>
+<% if (!sheet.closed) { const wait = !sheet.n && o.registration_open; %><p class="buttons"><button name="action" value="save" class="second">Save draft</button><button name="action" value="submit" <%= wait ? 'disabled' : '' %>>Submit marks</button></p>
+<p class="muted"><%= wait ? 'You can submit after course registration closes.' : 'Submitted marks are locked.' %></p><% } %></form><% } %>
+<%- include('../partials/bottom') %>

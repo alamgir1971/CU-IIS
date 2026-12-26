@@ -1,0 +1,1 @@
+<ol class="steps"><% for (const s of steps) { %><li class="<%= s.done ? 'done' : '' %>"><b><%= s.name %></b> <span><%= s.none ? 'Not needed' : s.done ? 'Done' : s.wait %></span></li><% } %></ol>

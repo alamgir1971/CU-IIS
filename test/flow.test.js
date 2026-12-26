@@ -277,19 +277,20 @@ test('materials reach registered students only', async () => {
 });
 
 test('offices: every page is refused unless the office is allowed it', async () => {
-  const pages = ['/students', '/students/new', '/teachers', '/courses', '/periods', '/routine', '/exams', '/attendance', '/results', '/promotion', '/dues', '/scholarships', '/halls', '/documents', '/notices', '/offices', '/setup'];
+  const pages = ['/students', '/students/new', '/teachers', '/courses', '/periods', '/routine', '/exams', '/attendance', '/results', '/promotion', '/dues', '/scholarships', '/halls', '/documents', '/notices', '/offices', '/setup', '/obe'];
   const open = {
-    'dept-cse': ['/students', '/students/new', '/teachers', '/courses', '/periods', '/routine', '/attendance'],
-    'hall-alawal': ['/halls'], exam: ['/exams', '/attendance', '/results', '/promotion', '/documents'], accounts: ['/dues', '/attendance'],
+    'dept-cse': ['/students', '/students/new', '/teachers', '/courses', '/periods', '/routine', '/attendance', '/obe'],
+    'hall-alawal': ['/halls'], exam: ['/exams', '/attendance', '/results', '/promotion', '/documents', '/obe'], accounts: ['/dues', '/attendance'],
   };
+  const obe = ['committee', '1/examiners', '1/codes', '1/sheet/1', '1/return', '1/decode', '1/finish'].map((x) => `/obe/${x}`);
   const forms = {
-    'dept-cse': ['/students/new', '/students/import', '/students/1', '/accounts/1/reset', '/accounts/1/active', '/courses', '/periods/offerings', '/routine', '/routine/delete'],
+    'dept-cse': ['/students/new', '/students/import', '/students/1', '/accounts/1/reset', '/accounts/1/active', '/courses', '/periods/offerings', '/routine', '/routine/delete', ...obe],
     'hall-alawal': ['/halls/seats', '/halls/decide', '/halls/vacate'],
-    exam: ['/exams', '/exams/admit-cards', '/results/1', '/promotion', '/documents'], accounts: ['/dues', '/dues/clear', '/dues/import', '/attendance'],
+    exam: ['/exams', '/exams/admit-cards', '/results/1', '/promotion', '/documents', ...obe], accounts: ['/dues', '/dues/clear', '/dues/import', '/attendance'],
   };
   // Every POST route that exists, read from the router, so a new one is refused until it is listed on purpose.
   const posts = [];
-  const walk = (stack) => stack.forEach((l) => (l.route ? l.route.methods.post && posts.push(l.route.path.replace(':id', '1').replace(':kind', 'hall')) : l.handle.stack && walk(l.handle.stack)));
+  const walk = (stack) => stack.forEach((l) => (l.route ? l.route.methods.post && posts.push(l.route.path.replace(':id', '1').replace(':kind', 'hall').replace(':n', '1')) : l.handle.stack && walk(l.handle.stack)));
   walk(require('../src/routes/admin').stack);
   assert.ok(posts.length > 30);
   for (const id of Object.keys(open)) {
@@ -348,6 +349,178 @@ test('a hall office works only in its own hall', async () => {
   const { insertId } = await q("INSERT INTO seat_applications (student_id, hall_id, family_income, reason) VALUES (?,?,1,'x')", [st, other]);
   await h.post('/admin/halls/decide', { id: insertId, decision: 'rejected' });
   assert.match(h.flash, /already decided/);
+});
+
+const obeRows = async (id, n) => (n
+  ? q('SELECT id, code k FROM obe_scripts WHERE offering_id = ? ORDER BY id', [id])
+  : q('SELECT r.id, u.login_id k FROM registrations r JOIN users u ON u.id = r.student_id WHERE r.offering_id = ? ORDER BY k', [id]));
+const obeItems = async (id) => Object.fromEntries((await q('SELECT label, id FROM obe_items WHERE offering_id = ?', [id])).map((i) => [i.label, i.id]));
+
+test('outcome-based: examiners, third examiner, decoding, result and reports', async () => {
+  const id = await offer('SOIL 1102'); // the demo leaves this one waiting for examiner 2 and the course teacher
+  const [a, b, c, exam, dept] = await Promise.all(['T3001', 'T3002', 'T3003', 'exam', 'dept-cse'].map((x) => signIn(x)));
+  const item = await obeItems(id);
+  const scripts = await obeRows(id, 2);
+  const students = await obeRows(id, 0);
+
+  // Examiners see codes only, and only their own sheet.
+  await b.go(`/teacher/scripts/${id}/2`);
+  assert.match(b.html, /K41/);
+  assert.doesNotMatch(b.html, /26606001|Demo Soil Student/);
+  assert.match((await b.go(`/teacher/scripts/${id}/1`)).html, /not an examiner/);
+  assert.match((await a.go(`/teacher/courses/${id}`)).html, /not assigned to you/);
+  assert.match((await c.go(`/teacher/scripts/${id}/3`)).html, /starts after examiners 1 and 2/);
+  assert.match((await dept.go(`/admin/obe/${id}`)).html, /Course not found/);
+  await dept.go('/admin/obe');
+  for (const u of ['codes', 'examiners', 'return', 'decode', 'finish', 'sheet/2']) {
+    await dept.post(`/admin/obe/${id}/${u}`, { sheet: 1 });
+    assert.match(dept.flash || dept.html, /Course not found/, u);
+  }
+
+  // Examiner 2: full marks on questions 3 to 6 and the "or" version of question 2, except as changed below.
+  const sheet = (over = {}) => {
+    const data = { action: 'submit' };
+    for (const s of scripts) for (const q_ of ['Q1', 'Q2 or ', 'Q3', 'Q4', 'Q5', 'Q6']) for (const [p, m] of [['a', 3], ['b', 4]]) data[`m_${s.id}_${item[q_ + p]}`] = m;
+    return Object.assign(data, over);
+  };
+  const [k1] = scripts;
+  await b.go(`/teacher/scripts/${id}/2`);
+  const refuse = async (over, why) => { await b.post(`/teacher/scripts/${id}/2`, sheet(over)); assert.match(b.flash, why); };
+  await refuse({ [`m_${k1.id}_${item.Q2a}`]: 1 }, /both versions of question 2/);
+  await refuse({ [`m_${k1.id}_${item.Q1a}`]: 4.5 }, /Q1a for K41 must be a number from 0 to 4/);
+  await refuse({ [`m_${k1.id}_${item.Q1a}`]: '' }, /Q1a for K41 is empty/);
+  assert.match((await exam.go(`/admin/obe/${id}/decode`)).html, /Decoding opens after/);
+  await b.post(`/teacher/scripts/${id}/2`, sheet());
+  assert.equal(b.flash, 'Marks submitted.');
+  await b.post(`/teacher/scripts/${id}/2`, sheet());
+  assert.match(b.flash, /are submitted/);
+
+  // Scripts whose totals differ by 10 or more, and no others, go to examiner 3.
+  const totals = new Map();
+  for (const r of await q('SELECT s.code, m.examiner, CEILING(SUM(m.marks)) t FROM obe_script_marks m JOIN obe_scripts s ON s.id = m.script_id WHERE s.offering_id = ? GROUP BY s.code, m.examiner', [id])) totals.set(`${r.code}/${r.examiner}`, r.t);
+  const far = scripts.filter((s) => Math.abs(totals.get(`${s.k}/1`) - totals.get(`${s.k}/2`)) >= 10);
+  assert.ok(far.length > 0 && far.length < scripts.length);
+  await c.go(`/teacher/scripts/${id}/3`);
+  assert.deepEqual([...c.html.matchAll(/data-key="(\w+)"/g)].map((m) => m[1]), far.map((s) => s.k));
+  assert.match((await exam.go(`/admin/obe/${id}/decode`)).html, /Decoding opens after/);
+  const third = { action: 'submit' };
+  for (const s of far) for (const [label, m] of [['Q1a', 4], ['Q1b', 6], ['Q2a', 4], ['Q2b', 6], ['Q3a', 4], ['Q3b', 6]]) third[`m_${s.id}_${item[label]}`] = m; // 30 in all
+  await c.post(`/teacher/scripts/${id}/3`, third);
+  assert.equal(c.flash, 'Marks submitted.');
+
+  // Course teacher: formative marks by student.
+  await b.go(`/teacher/courses/${id}/formative`);
+  const formative = { action: 'submit' };
+  for (const s of students) Object.assign(formative, { [`pct_${s.id}`]: 90, [`m_${s.id}_${item.Attendance}`]: 4.5, [`m_${s.id}_${item['Class test 1']}`]: 8, [`m_${s.id}_${item['Class test 2']}`]: 5, [`m_${s.id}_${item.Assignment}`]: 10 });
+  await b.post(`/teacher/courses/${id}/formative`, { ...formative, [`m_${students[0].id}_${item.Assignment}`]: '' });
+  assert.match(b.flash, /Assignment for 26606001 is required/);
+  await b.post(`/teacher/courses/${id}/formative`, formative);
+  assert.equal(b.flash, 'Marks submitted.');
+  await b.go(`/teacher/courses/${id}/setup`);
+  await b.post(`/teacher/courses/${id}/setup`, {});
+  assert.match(b.flash, /already submitted/);
+
+  // Decoding: a student cannot have two scripts, and the last student has none.
+  await exam.go(`/admin/obe/${id}/decode`);
+  await exam.post(`/admin/obe/${id}/finish`);
+  assert.match(exam.flash, /Decoding is not done/);
+  const link = Object.fromEntries(scripts.map((s, i) => [`student_${s.id}`, students[i].k]));
+  await exam.post(`/admin/obe/${id}/decode`, { ...link, [`student_${scripts[1].id}`]: students[0].k });
+  assert.match(exam.flash, /26606001 is given for scripts K41 and K17/);
+  await exam.post(`/admin/obe/${id}/decode`, { ...link, [`student_${k1.id}`]: '25701001' });
+  assert.match(exam.flash, /not registered/);
+  await exam.post(`/admin/obe/${id}/decode`, link);
+  await exam.post(`/admin/obe/${id}/finish`);
+  assert.match(exam.flash, /Result finished/);
+
+  // Check the stored result against the rule worked out here by hand.
+  const stored = await q('SELECT r.*, s.code FROM registrations r LEFT JOIN obe_scripts s ON s.registration_id = r.id WHERE r.offering_id = ? ORDER BY r.id', [id]);
+  for (const r of stored) {
+    assert.equal(r.ca_marks, 28); // 27.5 rounded up
+    if (!r.code) { assert.deepEqual([r.letter, r.point, r.absent], ['X', 0, 1]); continue; }
+    const [x, y] = [totals.get(`${r.code}/1`), totals.get(`${r.code}/2`)];
+    const pairs = [[x, y], [x, 30], [y, 30]].sort((p, s) => Math.abs(p[0] - p[1]) - Math.abs(s[0] - s[1]) || s[0] + s[1] - p[0] - p[1]);
+    const [m, n] = Math.abs(x - y) < 10 ? [x, y] : pairs[0];
+    assert.equal(r.exam_marks, Math.ceil((m + n) / 2), r.code);
+    assert.equal(r.letter === 'F', r.exam_marks < 24, r.code);
+  }
+  assert.equal(stored.filter((r) => !r.code).length, 1);
+
+  // Publish, then the student sees grades and outcomes. Other pages open.
+  const s = await signIn('26606001');
+  assert.doesNotMatch((await s.go('/student/results')).html, /SOIL 1102/);
+  await exam.post(`/admin/results/${id}`, { action: 'publish' });
+  await s.go('/student/results');
+  assert.match(s.html, /SOIL 1102/);
+  assert.match(s.html, /CLO3/);
+  const soil = (await one("SELECT id FROM programmes WHERE scheme = 'obe'")).id;
+  for (const u of [`?programme=${soil}`, `/${id}`, `/${id}/clo`, `/${id}/decode`, `/${id}/sheet/1`, `/${id}/sheet/3`, '/print/tabulation', '/print/grades', '/print/summary']) assert.equal((await exam.go(`/admin/obe${u}`)).status, 200, u);
+  for (const u of ['', '/setup', '/formative']) assert.equal((await b.go(`/teacher/courses/${id}${u}`)).status, 200, u);
+  assert.match((await b.go(`/teacher/courses/${id}/formative?format=csv`)).html, /student_id,attendance_percent,Attendance,Class test 1/);
+
+  // Reopening: returning examiner 1 also reopens the third sheet, and the old result is hidden again.
+  await exam.go(`/admin/results/${id}`);
+  await exam.post(`/admin/results/${id}`, { action: 'return' });
+  assert.match(exam.flash, /Result reopened/);
+  await exam.post(`/admin/obe/${id}/return`, { sheet: 1 });
+  assert.deepEqual((await q('SELECT sheet FROM obe_sheets WHERE offering_id = ? ORDER BY sheet', [id])).map((r) => r.sheet), [0, 2]);
+  assert.doesNotMatch((await s.go('/student/results')).html, /SOIL 1102/);
+});
+
+test('outcome-based: set-up rules, practical course, method is fixed once used', async () => {
+  const id = await offer('SOIL 1105');
+  const a = await signIn('T3001');
+  const setup = { obe_kind: 'practical', clo_count: 2, f0_marks: 5, f1_marks: 35, f1_label: 'Lab reports', f1_clo: 1, q1ma_marks: 30, q1ma_clo: 1, q2ma_marks: 30, q2ma_clo: 2 };
+  await a.go(`/teacher/courses/${id}/setup`);
+  const save = async (over) => { await a.post(`/teacher/courses/${id}/setup`, { ...setup, ...over }); return a.flash; };
+  assert.match(await save({ f1_marks: 30 }), /formative marks add up to 35, but this course has 40/);
+  assert.match(await save({ q2oa_marks: 20, q2oa_clo: 1 }), /Both versions of question 2 must carry the same/);
+  assert.match(await save({ q2ma_clo: 3 }), /CLO of Q2a must be a whole number from 1 to 2/);
+  assert.match(await save({ f1_label: '=cmd,1' }), /not in the right format/);
+  assert.equal(await save({}), 'Set-up saved.');
+  assert.match((await a.post(`/teacher/courses/${id}`, { action: 'submit' })).flash, /outcome-based marks/);
+
+  const item = await obeItems(id);
+  const rows = await obeRows(id, 0);
+  const data = { action: 'submit' };
+  for (const r of rows) Object.assign(data, { [`pct_${r.id}`]: 80, [`m_${r.id}_${item.Attendance}`]: 4, [`m_${r.id}_${item['Lab reports']}`]: 28, [`m_${r.id}_${item.Q1a}`]: 24, [`m_${r.id}_${item.Q2a}`]: 14 });
+  data[`absent_${rows[1].id}`] = '1';
+  await a.post(`/teacher/courses/${id}/formative`, { ...data, action: 'save' });
+  assert.equal(a.flash, 'Draft saved.');
+  assert.match(await save({ f1_marks: 20, f2_marks: 15, f2_label: 'Quiz', f2_clo: 2 }), /already has 28 in Lab reports/);
+  assert.match(await save({ q2ma_marks: '', q1ma_marks: 60 }), /Q2a already has marks/);
+  await a.post(`/teacher/courses/${id}/formative`, data);
+  assert.equal(a.flash, 'Marks submitted.');
+  await admin.go(`/admin/obe/${id}`);
+  await admin.post(`/admin/obe/${id}/finish`);
+  assert.match(admin.flash, /Result finished/);
+  const got = await q('SELECT ca_marks, exam_marks, letter FROM registrations WHERE offering_id = ? ORDER BY id LIMIT 2', [id]);
+  assert.deepEqual(got, [{ ca_marks: 32, exam_marks: 38, letter: 'A-' }, { ca_marks: 32, exam_marks: null, letter: 'X' }]);
+
+  const p = await one("SELECT * FROM programmes WHERE scheme = 'obe'");
+  await admin.go('/admin/setup');
+  const rules = { id: p.id, scheme: 'obe', third_gap: 12, formative_pass: 40, summative_pass: 40, clo_formative: 40, clo_attain: 50, clo_class: 60 };
+  await admin.post('/admin/setup/rules', { ...rules, scheme: 'ordinary' });
+  assert.match(admin.flash, /method cannot change/);
+  await admin.post('/admin/setup/rules', rules);
+  assert.equal((await one('SELECT third_gap FROM programmes WHERE id = ?', [p.id])).third_gap, 12);
+  await admin.post('/admin/obe/committee', { programme: p.id, term: 1, chairman: 'Chair <b>', members: 'M1', tabulators: '' });
+  assert.match((await admin.go('/admin/obe/print/tabulation')).html, /Chair &lt;b&gt;, Chairman/);
+});
+
+test('outcome-based: script codes', async () => {
+  const id = await offer('SOIL 1102');
+  await admin.go(`/admin/obe/${id}`);
+  await admin.post(`/admin/obe/${id}/return`, { sheet: 2 });
+  await admin.post(`/admin/obe/${id}/codes`, { codes: 'K41' });
+  assert.match(admin.flash, /already has marks, so its code cannot be removed/);
+  const codes = (await obeRows(id, 1)).map((r) => r.k);
+  await admin.post(`/admin/obe/${id}/codes`, { codes: codes.join('\n'), generate: 12 });
+  const now = (await obeRows(id, 1)).map((r) => r.k);
+  assert.equal(new Set(now).size, 12);
+  assert.ok(now.slice(-5).every((c) => /^\d{5}$/.test(c)));
+  await admin.post(`/admin/obe/${id}/examiners`, { examiner1: await uid('T3001'), examiner2: await uid('T3001') });
+  assert.match(admin.flash, /three different people/);
 });
 
 test('the administrator adds and moves office logins', async () => {

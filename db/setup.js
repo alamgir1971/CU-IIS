@@ -7,6 +7,7 @@ const { config, pool, q, one } = require('../src/db');
 const { gradeMarks } = require('../src/grading');
 const bcrypt = require('bcryptjs');
 const applyUpdates = require('./updates');
+const demoObe = require('./demo-obe');
 
 const demo = process.argv.includes('--demo');
 const DEMO_PASSWORD = 'demo1234';
@@ -113,6 +114,11 @@ async function addDemo() {
     const id = await addUser(loginId, 'officer', DEMO_PASSWORD, false);
     await q('INSERT INTO officers (user_id, name, office, department_id, hall_id) VALUES (?,?,?,?,?)', [id, `Demo ${office} officer`, office, d, h]);
   }
+  await demoObe({ programme, teacher, course, offer, period: now, addStudent: async (loginId, name, programmeId, advisor, hall) => {
+    const id = await addUser(loginId, 'student', DEMO_PASSWORD, false);
+    await q("INSERT INTO students (user_id, programme_id, session, name, advisor_id, hall_id) VALUES (?,?,'2025-26',?,?,?)", [id, programmeId, name, advisor, hall]);
+    return id;
+  } });
   await q(`INSERT INTO scholarships (title, description, amount, deadline) VALUES ('Demo Merit Scholarship', 'For students with strong results. Awarded once a year.', 12000, DATE_ADD(CURDATE(), INTERVAL 60 DAY))`);
   await q(`INSERT INTO notices (title, body, audience) VALUES ('Course registration is open', 'Register for your courses and wait for your advisor to approve them.', 'everyone')`);
 }
@@ -131,7 +137,7 @@ async function main() {
   await addUser('admin', 'admin', adminPassword, !demo);
   if (demo) await addDemo();
   console.log(demo
-    ? `Demo data ready. Sign in as admin, dept-cse, hall-alawal, exam, accounts, T1001 or 25701001 with password ${DEMO_PASSWORD}.`
+    ? `Demo data ready. Sign in as admin, dept-cse, hall-alawal, exam, accounts, T1001, T3001 or 25701001 with password ${DEMO_PASSWORD}.`
     : 'Database ready. Sign in as admin with ADMIN_PASSWORD; you will be asked to change it.');
 }
 

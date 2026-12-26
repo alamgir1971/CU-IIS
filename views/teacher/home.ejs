@@ -5,5 +5,8 @@
 <% if (!courses.length) { %><p class="muted">No courses are assigned to you.</p><% } else { %>
 <div class="scroll"><table><thead><tr><th>Code</th><th>Title</th><th>Programme</th><th>Period</th><th class="n">Students</th><th>Marks</th></tr></thead>
 <tbody><% for (const c of courses) { %><tr><td><a href="/teacher/courses/<%= c.id %>"><%= c.code %></a></td><td><%= c.title %></td><td><%= c.programme %>, <%= c.term_label %> <%= c.term %></td><td><%= c.period %></td><td class="n"><%= c.students || 0 %></td><td><span class="tag <%= c.status %>"><%= c.status === 'open' ? 'to enter' : c.status %></span></td></tr><% } %></tbody></table></div><% } %></section>
+<% if (scripts.length) { %><section><h2>Scripts to examine</h2>
+<div class="scroll"><table><thead><tr><th>Code</th><th>Title</th><th>Period</th><th>You are</th><th class="n">Scripts</th><th>Marks</th></tr></thead>
+<tbody><% for (const s of scripts) { %><tr><td><a href="/teacher/scripts/<%= s.id %>/<%= s.n %>"><%= s.code %></a></td><td><%= s.title %></td><td><%= s.period %></td><td>Examiner <%= s.n %></td><td class="n"><%= s.n === 3 ? '-' : s.scripts %></td><td><span class="tag <%= s.submitted ? 'submitted' : '' %>"><%= s.submitted ? 'submitted' : s.n === 3 ? 'if needed' : 'to enter' %></span></td></tr><% } %></tbody></table></div></section><% } %>
 <%- include('../partials/notices', { notices }) %>
 <%- include('../partials/bottom') %>

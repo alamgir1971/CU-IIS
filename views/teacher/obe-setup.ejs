@@ -1,0 +1,28 @@
+<%- include('../partials/top', { title: `Set-up of ${offering.code}` }) %>
+<%
+const o = offering;
+const locked = o.status !== 'open' || submitted.size > 0;
+const dis = locked ? 'disabled' : '';
+const at = (slot) => shown.items.find((i) => i.slot === slot) || {};
+const cloSelect = (slot, label) => `<select name="${slot}_clo" aria-label="CLO of ${label}" ${dis}>${Array.from({ length: limits.MAX_CLOS }, (_, k) => `<option value="${k + 1}" ${at(slot).clo === k + 1 ? 'selected' : ''}>CLO${k + 1}</option>`).join('')}</select>`;
+-%>
+<p><a href="/teacher/courses/<%= o.id %>">Back to <%= o.code %></a></p>
+<h1>Set-up of <%= o.code %></h1>
+<p>Say which marks this course has and which course learning outcome (CLO) each one tests. Leave marks empty for anything you do not use.</p>
+<% if (locked) { %><p class="flash warn">Marks are already submitted, so the set-up is locked. The examination office can return them.</p><% } %>
+<% if (sources.length && !locked) { %><form class="row"><label>Start from another set-up <select name="copy"><% for (const s of sources) { %><option value="<%= s.id %>" <%= from && from.id === s.id ? 'selected' : '' %>><%= s.code %>, <%= s.period %></option><% } %></select></label><button class="second">Copy</button></form><% } %>
+<% if (from) { %><p class="flash good">Copied from <%= from.code %>, <%= from.period %>. Check it, then save.</p><% } %>
+<form method="post"><%- include('../partials/csrf') %>
+<div class="row"><label>Course type <select name="obe_kind" <%= dis %>><option value="theory">Theory: scripts marked by code, by two examiners</option><option value="practical" <%= shown.offering.obe_kind === 'practical' ? 'selected' : '' %>>Practical: marks by student ID</option></select></label>
+<label>Number of CLOs <input type="number" name="clo_count" min="1" max="<%= limits.MAX_CLOS %>" required value="<%= shown.offering.clo_count %>" <%= dis %>></label></div>
+<section data-sums><h2>Formative marks</h2>
+<div class="scroll"><table class="setup"><thead><tr><th></th><th>Marks</th><th>CLO</th><th>Name</th><th>What it covers</th></tr></thead><tbody>
+<tr><td>Attendance</td><td><input type="number" step="any" min="0" name="f0_marks" data-place value="<%= at('f0').max_marks ?? (shown.items.length ? '' : 5) %>" aria-label="Marks for attendance" <%= dis %>></td><td class="muted">None</td><td></td><td></td></tr>
+<% for (let i = 1; i <= limits.FORMATIVE_ITEMS; i++) { const x = at(`f${i}`); %><tr><td>Item <%= i %></td><td><input type="number" step="any" min="0" name="f<%= i %>_marks" data-place value="<%= x.max_marks ?? '' %>" aria-label="Marks of item <%= i %>" <%= dis %>></td><td><%- cloSelect(`f${i}`, `item ${i}`) %></td><td><input name="f<%= i %>_label" maxlength="30" value="<%= x.label ?? '' %>" placeholder="<%= ['Class test 1', 'Class test 2', 'Assignment', 'Quiz'][i - 1] || '' %>" aria-label="Name of item <%= i %>" <%= dis %>></td><td><input name="f<%= i %>_covers" maxlength="200" value="<%= x.covers ?? '' %>" aria-label="What item <%= i %> covers" <%= dis %>></td></tr><% } %></tbody></table></div>
+<p><b data-placed>-</b> of <%= o.ca_max %> marks placed. Pass mark <%= o.ca_max * o.formative_pass / 100 %>.</p></section>
+<section data-sums><h2>Summative questions</h2><p>If students may choose between two versions of a question, fill the "or" row too. Both versions must carry the same marks.</p>
+<div class="scroll"><table class="setup"><thead><tr><th></th><% for (const p of limits.PARTS) { %><th>Part <%= p %>: marks, CLO</th><% } %></tr></thead><tbody>
+<% for (let n = 1; n <= limits.QUESTIONS; n++) for (const v of ['m', 'o']) { %><tr class="<%= v === 'o' ? 'or' : '' %>"><td><%= v === 'o' ? `or Q${n}` : `Q${n}` %></td><% for (const p of limits.PARTS) { const slot = `q${n}${v}${p}`; const label = `Q${n}${v === 'o' ? ' or ' : ''}${p}`; %><td><span class="pair"><input type="number" step="any" min="0" name="<%= slot %>_marks" <%= v === 'm' ? 'data-place' : '' %> value="<%= at(slot).max_marks ?? '' %>" aria-label="Marks of <%= label %>" <%= dis %>><%- cloSelect(slot, label) %></span></td><% } %></tr><% } %></tbody></table></div>
+<p><b data-placed>-</b> of <%= o.exam_max %> marks placed, not counting "or" versions. Pass mark <%= o.exam_max * o.summative_pass / 100 %>.</p></section>
+<% if (!locked) { %><button>Save set-up</button><% } %></form>
+<%- include('../partials/bottom') %>

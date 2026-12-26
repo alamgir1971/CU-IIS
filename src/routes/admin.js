@@ -310,7 +310,7 @@ router.post('/periods/offerings', async (req, res) => {
 // ---------- Results ----------
 router.get('/results', async (req, res) => {
   const list = await q(
-    `SELECT o.*, c.code, c.title, p.name programme, pe.name period, t.name teacher, SUM(r.status = 'approved') students,
+    `SELECT o.*, c.code, c.title, p.name programme, p.scheme, pe.name period, t.name teacher, SUM(r.status = 'approved') students,
             SUM(r.status = 'approved' AND r.letter IN ('F','X')) failed
        FROM offerings o JOIN courses c ON c.id = o.course_id JOIN programmes p ON p.id = c.programme_id JOIN periods pe ON pe.id = o.period_id
        JOIN teachers t ON t.user_id = o.teacher_id LEFT JOIN registrations r ON r.offering_id = o.id
@@ -319,8 +319,8 @@ router.get('/results', async (req, res) => {
 });
 router.get('/results/:id', async (req, res) => {
   const o = await one(
-    `SELECT o.*, c.code, c.title, c.ca_max, c.exam_max, pe.name period, t.name teacher FROM offerings o JOIN courses c ON c.id = o.course_id
-       JOIN periods pe ON pe.id = o.period_id JOIN teachers t ON t.user_id = o.teacher_id WHERE o.id = ?`, [idOf(req.params.id)]);
+    `SELECT o.*, c.code, c.title, c.ca_max, c.exam_max, p.scheme, pe.name period, t.name teacher FROM offerings o JOIN courses c ON c.id = o.course_id
+       JOIN programmes p ON p.id = c.programme_id JOIN periods pe ON pe.id = o.period_id JOIN teachers t ON t.user_id = o.teacher_id WHERE o.id = ?`, [idOf(req.params.id)]);
   if (!o) throw new UserError('Course not found.');
   const rows = await q(`SELECT r.*, s.name, u.login_id FROM registrations r JOIN students s ON s.user_id = r.student_id JOIN users u ON u.id = s.user_id
     WHERE r.offering_id = ? AND r.status = 'approved' ORDER BY u.login_id`, [o.id]);
@@ -328,8 +328,9 @@ router.get('/results/:id', async (req, res) => {
 });
 router.post('/results/:id', async (req, res) => {
   const action = choice(req.body, 'action', ['publish', 'return'], 'action');
+  let reopened = 0;
   await tx(async (conn) => {
-    const o = await one('SELECT o.*, c.code FROM offerings o JOIN courses c ON c.id = o.course_id WHERE o.id = ? FOR UPDATE', [idOf(req.params.id)], conn);
+    const o = await one('SELECT o.*, c.code, p.scheme FROM offerings o JOIN courses c ON c.id = o.course_id JOIN programmes p ON p.id = c.programme_id WHERE o.id = ? FOR UPDATE', [idOf(req.params.id)], conn);
     if (!o) throw new UserError('Course not found.');
     if (action === 'publish') {
       if (o.status !== 'submitted') throw new UserError('Only submitted marks can be published.');
@@ -340,10 +341,13 @@ router.post('/results/:id', async (req, res) => {
     } else {
       if (o.status === 'open') throw new UserError('These marks are already with the teacher.');
       await q("UPDATE offerings SET status = 'open' WHERE id = ?", [o.id], conn);
-      await notify(o.teacher_id, `Marks for ${o.code} were returned to you for correction.`, `/teacher/courses/${o.id}`, conn);
+      // An outcome-based result goes back to the office, which returns the sheet that needs correcting.
+      if (o.scheme !== 'obe') await notify(o.teacher_id, `Marks for ${o.code} were returned to you for correction.`, `/teacher/courses/${o.id}`, conn);
+      reopened = o.scheme === 'obe' ? o.id : 0;
     }
     await log(req, `${action === 'publish' ? 'Published results' : `Returned marks (were ${o.status})`} for ${o.code}`, conn);
   });
+  if (reopened) return res.done(`/admin/obe/${reopened}`, 'Result reopened. Return the sheet that needs correcting.');
   res.done('/admin/results', action === 'publish' ? 'Results published.' : 'Marks returned to the teacher.');
 });
 
@@ -539,10 +543,32 @@ router.post('/notices/delete', async (req, res) => {
 router.get('/setup', async (req, res) => res.render('admin/setup', {
   faculties: await q('SELECT * FROM faculties ORDER BY name'), departments: await departments(), programmes: await programmes(), halls: await halls(),
 }));
+// How a programme works out its results. The method is fixed once marks exist, because it decides how they are entered and rounded.
+async function saveRules(req, id) {
+  const b = req.body;
+  const p = await one('SELECT * FROM programmes WHERE id = ?', [id]);
+  if (!p) throw new UserError('Programme not found.');
+  const scheme = choice(b, 'scheme', ['ordinary', 'obe'], 'result method');
+  if (scheme !== p.scheme) {
+    const used = await one(
+      `SELECT 1 FROM registrations r JOIN offerings o ON o.id = r.offering_id JOIN courses c ON c.id = o.course_id
+        WHERE c.programme_id = ? AND (r.ca_marks IS NOT NULL OR r.exam_marks IS NOT NULL OR r.letter IS NOT NULL OR EXISTS (SELECT 1 FROM obe_items i WHERE i.offering_id = o.id)) LIMIT 1`, [id]);
+    if (used) throw new UserError('This programme already has marks or course set-ups, so its result method cannot change. Add a new programme for the new curriculum.');
+  }
+  const percent = (key, label) => number(b, key, { label, max: 100 });
+  await q('UPDATE programmes SET scheme = ?, third_gap = ?, formative_pass = ?, summative_pass = ?, clo_formative = ?, clo_attain = ?, clo_class = ? WHERE id = ?', [
+    scheme, number(b, 'third_gap', { label: 'Third examiner difference', min: 0.5, max: 500 }), percent('formative_pass', 'Formative pass mark'), percent('summative_pass', 'Summative pass mark'),
+    percent('clo_formative', 'Formative weight in a CLO'), percent('clo_attain', 'CLO attained by a student'), percent('clo_class', 'CLO achieved by the class'), id]);
+  await log(req, `Updated result rules of ${p.name}`);
+}
 router.post('/setup/:kind', async (req, res) => {
   const b = req.body;
   const kind = req.params.kind;
   const id = idOf(b.id);
+  if (kind === 'rules') {
+    await saveRules(req, id);
+    return res.done('/admin/setup', 'Result rules saved.');
+  }
   const name = text(b, 'name', { label: 'Name', max: kind === 'hall' || kind === 'faculty' ? 120 : 150, required: true });
   if (kind === 'faculty' || kind === 'hall') {
     const table = kind === 'faculty' ? 'faculties' : 'halls';
@@ -565,6 +591,7 @@ router.post('/setup/:kind', async (req, res) => {
   res.done('/admin/setup', 'Saved.');
 });
 
+router.use(require('./admin-obe'));
 router.use(require('./admin-offices'));
 router.use(require('./admin-schedule'));
 router.use(require('./admin-services'));

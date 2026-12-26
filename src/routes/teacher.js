@@ -11,6 +11,8 @@ router.use(async (req, res, next) => {
   next();
 });
 
+router.use(require('./teacher-obe'));
+
 router.get('/', async (req, res) => {
   const period = await currentPeriod();
   const courses = await q(
@@ -19,12 +21,18 @@ router.get('/', async (req, res) => {
        FROM offerings o JOIN courses c ON c.id = o.course_id JOIN programmes p ON p.id = c.programme_id
        JOIN periods pe ON pe.id = o.period_id LEFT JOIN registrations r ON r.offering_id = o.id
       WHERE o.teacher_id = ? GROUP BY o.id ORDER BY pe.is_current DESC, pe.id DESC, c.code`, [req.user.id]);
+  const scripts = await q(
+    `SELECT o.id, x.n, c.code, c.title, pe.name period, sh.sheet IS NOT NULL submitted, (SELECT COUNT(*) FROM obe_scripts s WHERE s.offering_id = o.id) scripts
+       FROM offerings o JOIN (SELECT 1 n UNION SELECT 2 UNION SELECT 3) x ON ELT(x.n, o.examiner1_id, o.examiner2_id, o.examiner3_id) = ?
+       JOIN courses c ON c.id = o.course_id JOIN programmes p ON p.id = c.programme_id JOIN periods pe ON pe.id = o.period_id
+       LEFT JOIN obe_sheets sh ON sh.offering_id = o.id AND sh.sheet = x.n
+      WHERE p.scheme = 'obe' AND o.obe_kind = 'theory' ORDER BY pe.id DESC, c.code`, [req.user.id]);
   const waiting = await one(
     `SELECT (SELECT COUNT(*) FROM registrations r JOIN students s ON s.user_id = r.student_id WHERE s.advisor_id = ? AND r.status = 'pending')
           + (SELECT COUNT(*) FROM scholarship_applications a JOIN students s ON s.user_id = a.student_id WHERE s.advisor_id = ? AND a.status = 'pending') n`,
     [req.user.id, req.user.id]);
   const notices = await q("SELECT * FROM notices WHERE audience IN ('everyone','teachers') ORDER BY id DESC LIMIT 5");
-  res.render('teacher/home', { period, courses, waiting: waiting.n, notices });
+  res.render('teacher/home', { period, courses, scripts, waiting: waiting.n, notices });
 });
 
 router.post('/profile', async (req, res) => {

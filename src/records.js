@@ -2,7 +2,7 @@ const { q, one } = require('./db');
 const { gpa, mustRetake, attendanceStanding } = require('./grading');
 
 const getStudent = (id, conn) => one(
-  `SELECT s.*, u.login_id, u.active, p.name programme, p.term_label, p.total_terms, p.promotion_gpa, p.degree_cgpa,
+  `SELECT s.*, u.login_id, u.active, p.name programme, p.term_label, p.total_terms, p.promotion_gpa, p.degree_cgpa, p.scheme,
           p.department_id, d.name department, f.name faculty, h.name hall,
           t.name advisor, t.designation advisor_designation, t.phone advisor_phone, t.email advisor_email
      FROM students s JOIN users u ON u.id = s.user_id
@@ -13,28 +13,34 @@ const getStudent = (id, conn) => one(
      LEFT JOIN teachers t ON t.user_id = s.advisor_id
     WHERE s.user_id = ?`, [id], conn);
 
-// Published results. When a course was taken more than once, the best attempt counts.
-async function getRecord(studentId, conn) {
-  const attempts = await q(
-    `SELECT c.id course_id, c.code, c.title, c.credit, c.term, c.in_term_gpa, r.letter, r.point, r.kind, pe.name period
-       FROM registrations r JOIN offerings o ON o.id = r.offering_id
-       JOIN courses c ON c.id = o.course_id JOIN periods pe ON pe.id = o.period_id
-      WHERE r.student_id = ? AND r.status = 'approved' AND o.status = 'published'
-      ORDER BY c.term, c.code, pe.id`, [studentId], conn);
-
+// One entry per course. When a course was taken more than once, the best attempt counts.
+function bestAttempts(attempts) {
   const best = new Map();
   for (const a of attempts) {
     const prev = best.get(a.course_id);
     const wins = !prev || a.point > prev.point || (a.point === prev.point && prev.letter === 'X');
     best.set(a.course_id, { ...(wins ? a : prev), attempts: (prev ? prev.attempts : 0) + 1 });
   }
-  const courses = [...best.values()];
+  return [...best.values()];
+}
+
+// Published results.
+async function getRecord(studentId, conn) {
+  const attempts = await q(
+    `SELECT c.id course_id, c.code, c.title, c.credit, c.term, c.in_term_gpa, r.letter, r.point, r.kind, pe.name period, p.scheme
+       FROM registrations r JOIN offerings o ON o.id = r.offering_id
+       JOIN courses c ON c.id = o.course_id JOIN periods pe ON pe.id = o.period_id JOIN programmes p ON p.id = c.programme_id
+      WHERE r.student_id = ? AND r.status = 'approved' AND o.status = 'published'
+      ORDER BY c.term, c.code, pe.id`, [studentId], conn);
+
+  const courses = bestAttempts(attempts);
+  const scheme = attempts.length ? attempts[0].scheme : 'ordinary';
   const terms = [...new Set(courses.map((c) => c.term))].sort((a, b) => a - b).map((term) => {
     const list = courses.filter((c) => c.term === term);
-    return { term, courses: list, gpa: gpa(list.filter((c) => c.in_term_gpa)), credits: list.reduce((s, c) => s + c.credit, 0) };
+    return { term, courses: list, gpa: gpa(list.filter((c) => c.in_term_gpa), scheme), credits: list.reduce((s, c) => s + c.credit, 0) };
   });
   return {
-    courses, terms, cgpa: gpa(courses),
+    courses, terms, cgpa: gpa(courses, scheme),
     earned: courses.filter((c) => !mustRetake(c.letter)).reduce((s, c) => s + c.credit, 0),
   };
 }
@@ -102,4 +108,4 @@ const getSlots = (where, params, conn) => q(
      JOIN courses c ON c.id = o.course_id JOIN programmes p ON p.id = c.programme_id JOIN teachers t ON t.user_id = o.teacher_id
      JOIN periods pe ON pe.id = o.period_id AND pe.is_current WHERE ${where} ORDER BY rs.day, rs.starts`, params, conn);
 
-module.exports = { WEEK, getSlots, getAdmitCard, attendanceFeeTitle, getStudent, getRecord, promotionStatus, currentPeriod };
+module.exports = { WEEK, getSlots, getAdmitCard, attendanceFeeTitle, getStudent, getRecord, bestAttempts, promotionStatus, currentPeriod };

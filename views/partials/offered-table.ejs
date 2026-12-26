@@ -1,0 +1,1 @@
+<table class="ruled small"><thead><tr><th>Code</th><th>Title</th><th class="n">Credit</th></tr></thead><tbody><% for (const { offering: o } of courses) { %><tr><td><%= o.code %></td><td><%= o.title %></td><td class="n"><%= o.credit %></td></tr><% } %></tbody></table>

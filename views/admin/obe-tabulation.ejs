@@ -1,0 +1,19 @@
+<%- include('../partials/top', { title: 'Tabulation sheet' }) %>
+<%- include('../partials/sheet-tools', { back: `/admin/obe?${query}`, final }) %>
+<%
+// Every hall starts on a new page, with at most ten students on each.
+const halls = [...new Set(students.map((s) => s.hall))].sort();
+const pages = halls.flatMap((hall) => { const list = students.filter((s) => s.hall === hall); return Array.from({ length: Math.ceil(list.length / 10) }, (_, i) => ({ hall, list: list.slice(i * 10, i * 10 + 10) })); });
+const names = (value) => String(value || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+let serial = 0;
+-%>
+<% if (!pages.length) { %><p class="muted">No students are registered.</p><% } %>
+<% pages.forEach(({ hall, list }, p) => { %><article class="sheet a3">
+<header class="sheethead"><%- include('../partials/grading-table') %><div><h1><%= university %></h1><p><b><%= programme.department %></b></p><h2>Tabulation sheet<%= final ? '' : ' (provisional)' %></h2><p><%= programme.name %>, <%= programme.term_label %> <%= term %><br><%= period.name %></p><p>Page <%= p + 1 %> of <%= pages.length %></p></div><%- include('../partials/offered-table') %></header>
+<div class="scroll"><table class="ruled tab"><thead><tr><th rowspan="2">No.</th><th rowspan="2">ID</th><th rowspan="2">Name</th><% for (const { offering: o } of courses) { %><th colspan="5"><%= o.code %></th><% } %><th rowspan="2" class="up">Points</th><th rowspan="2" class="up">GPA</th><th rowspan="2" class="up">Credits taken</th><th rowspan="2" class="up">Credits completed</th><th rowspan="2">Result</th><th rowspan="2">Remarks</th></tr>
+<tr><% for (const { offering: o } of courses) { %><th class="up">Formative (<%= o.ca_max %>)</th><th class="up">Summative (<%= o.exam_max %>)</th><th class="up">Total</th><th class="up">Grade</th><th class="up">Points</th><% } %></tr></thead>
+<tbody><tr class="hall"><th colspan="<%= courses.length * 5 + 9 %>"><%= hall %></th></tr><% for (const s of list) { serial += 1; %><tr><td><%= serial %></td><td><%= s.login_id %></td><td><%= s.name %></td><% for (const { offering: o } of courses) { const r = s.cells.get(o.id); if (!r) { %><td colspan="5" class="none"></td><% } else { %><td><%= r.formative ?? '' %></td><td><%= r.absent ? 'Abs' : r.summative ?? '' %></td><td><%= r.total ?? '' %></td><td><b><%= r.letter || '' %></b></td><td><%= r.letter ? fixed(r.point * o.credit) : '' %></td><% } } %><td><%= fixed(s.points) %></td><td><b><%= fixed(s.gpa) %></b></td><td><%= s.taken %></td><td><%= s.completed %></td><td><%= s.result %></td><td><%= s.failed.join(', ') %></td></tr><% } %></tbody></table></div>
+<p class="small">GPA is total points divided by total credits taken, rounded to two decimals.</p>
+<footer class="sheetfoot"><div><b>Tabulators</b><ol><% for (const n of names(committee.tabulators)) { %><li><span></span><%= n %></li><% } %></ol></div><div><b>Examination committee</b><ol><% for (const [n, role] of [...names(committee.chairman).map((x) => [x, 'Chairman']), ...names(committee.members).map((x) => [x, 'Member'])]) { %><li><span></span><%= n %>, <%= role %></li><% } %></ol></div><div class="sign">Controller of Examinations</div></footer>
+</article><% }) %>
+<%- include('../partials/bottom') %>

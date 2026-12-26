@@ -1,0 +1,16 @@
+<%- include('../partials/top', { title: 'Grade sheets' }) %>
+<%- include('../partials/sheet-tools', { back: `/admin/obe?${query}`, final }) %>
+<p class="noprint muted">Each student has a grade sheet and then a CLO report. Print on both sides to put the report on the back.</p>
+<% students.forEach((s, i) => { const taken = courses.filter((c) => s.cells.has(c.offering.id)); %>
+<article class="sheet a4"><header class="centre"><h1><%= university %></h1><p><b><%= programme.department %></b></p><h2>Grade sheet<%= final ? '' : ' (provisional)' %></h2><p><%= programme.name %><br><%= programme.term_label %> <%= term %>, <%= period.name %></p><p>Serial <%= i + 1 %></p></header>
+<%- include('../partials/whose', { s }) %>
+<div class="graded"><div class="scroll"><table class="ruled"><thead><tr><th>Code</th><th>Title</th><th class="n">Credit</th><th class="n">Grade</th><th class="n">Point</th><th class="n">Points earned</th></tr></thead><tbody><% for (const { offering: o } of taken) { const r = s.cells.get(o.id); %><tr><td><%= o.code %></td><td><%= o.title %></td><td class="n"><%= fixed(o.credit) %></td><td class="n"><b><%= r.letter || '-' %></b></td><td class="n"><%= fixed(r.point) %></td><td class="n"><%= r.letter ? fixed(r.point * o.credit) : '-' %></td></tr><% } %></tbody></table></div><%- include('../partials/grading-table') %></div>
+<dl class="figures"><div><dt>Total points</dt><dd><%= fixed(s.points) %></dd></div><div><dt>Credits taken</dt><dd><%= s.taken %></dd></div><div><dt>Credits completed</dt><dd><%= s.completed %></dd></div><div><dt>GPA</dt><dd><%= fixed(s.gpa) %></dd></div><div><dt>Result</dt><dd><%= s.result %></dd></div></dl>
+<% if (s.failed.length) { %><p>Failed: <%= s.failed.join(', ') %></p><% } %>
+<div class="signs"><span>Written by</span><span>Verified by</span><span>Date of publication</span><span>Controller of Examinations</span></div></article>
+<article class="sheet a4"><header class="centre"><h1><%= university %></h1><p><b><%= programme.department %></b></p><h2>Student CLO attainment report<%= final ? '' : ' (provisional)' %></h2><p><%= programme.name %><br><%= programme.term_label %> <%= term %>, <%= period.name %></p></header>
+<%- include('../partials/whose', { s }) %>
+<%- include('../partials/clo-table', { list: taken.map((c) => ({ offering: c.offering, row: s.cells.get(c.offering.id) })) }) %>
+<div class="signs"><span>Written by</span><span>Verified by</span><span>Controller of Examinations</span></div></article>
+<% }) %>
+<%- include('../partials/bottom') %>

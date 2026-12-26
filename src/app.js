@@ -6,6 +6,8 @@ const { one } = require('./db');
 const auth = require('./auth');
 const { UserError } = require('./input');
 const { OFFICES, mayOpen } = require('./offices');
+const { SCALE } = require('./grading');
+const { attains, cohortName } = require('./obe');
 
 const app = express();
 app.set('view engine', 'ejs');
@@ -18,7 +20,7 @@ app.use(helmet({
   contentSecurityPolicy: { directives: { 'script-src': ["'self'"], 'upgrade-insecure-requests': secure ? [] : null } },
 }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
-app.use(express.urlencoded({ extended: true, limit: '1mb', parameterLimit: 10000 }));
+app.use(express.urlencoded({ extended: true, limit: '2mb', parameterLimit: 40000 }));
 app.use(cookieParser());
 app.use(auth.loadUser);
 
@@ -28,6 +30,7 @@ app.use(async (req, res, next) => {
     user: req.user, offices: OFFICES, csrf: req.csrf, path: req.path, flash: null, unread: 0,
     money: (n) => `৳${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`,
     fixed: (n) => (n === null || n === undefined ? '-' : Number(n).toFixed(2)),
+    scale: SCALE, attains, cohortName, percent: (share) => (typeof share === 'number' ? `${Math.round(share * 100 + 1e-9)}%` : ''),
     clock: (t) => (t ? String(t).slice(-8, -3) : ''),
     day: (d) => (d ? new Date(`${String(d).slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '-'),
   });

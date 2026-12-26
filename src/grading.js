@@ -22,10 +22,13 @@ function roundGpa(value) {
   return Math.ceil(tenThousandths / 100) / 100;
 }
 
-function gpa(courses) {
+// Outcome-based programmes round to the nearest second decimal instead.
+const nearest = (value) => Math.round(value * 100 + 1e-6) / 100;
+
+function gpa(courses, scheme = 'ordinary') {
   const credits = courses.reduce((s, c) => s + c.credit, 0);
   if (!credits) return null;
-  return roundGpa(courses.reduce((s, c) => s + c.credit * c.point, 0) / credits);
+  return (scheme === 'obe' ? nearest : roundGpa)(courses.reduce((s, c) => s + c.credit * c.point, 0) / credits);
 }
 
 const canImprove = (letter) => ['C', 'D'].includes(letter);
@@ -41,4 +44,4 @@ function attendanceStanding(percent) {
   return { label: 'Not eligible', fee: 0, tone: 'bad' };
 }
 
-module.exports = { SCALE, gradeFor, gradeMarks, roundGpa, gpa, canImprove, mustRetake, attendanceStanding };
+module.exports = { SCALE, gradeFor, gradeMarks, roundGpa, nearest, gpa, canImprove, mustRetake, attendanceStanding };

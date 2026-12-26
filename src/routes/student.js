@@ -3,6 +3,7 @@ const { q, one, tx, notify } = require('../db');
 const { getStudent, getRecord, currentPeriod } = require('../records');
 const { canImprove, mustRetake, attendanceStanding } = require('../grading');
 const { UserError, text, date, ids } = require('../input');
+const { studentClos } = require('../obe-records');
 
 const router = express.Router();
 router.use(async (req, res, next) => {
@@ -92,7 +93,7 @@ router.post('/courses/withdraw', async (req, res) => {
   res.done('/student/courses', 'Registration withdrawn.');
 });
 
-router.get('/results', async (req, res) => res.render('student/results', { record: await getRecord(req.user.id) }));
+router.get('/results', async (req, res) => res.render('student/results', { record: await getRecord(req.user.id), clos: await studentClos(req.user.id) }));
 
 router.get('/dues', async (req, res) => {
   const dues = await q('SELECT * FROM dues WHERE student_id = ? ORDER BY paid_at IS NOT NULL, due_date, id', [req.user.id]);
