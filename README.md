@@ -97,7 +97,7 @@ The office can return any sheet for correction, and print the tabulation sheet (
 | Rule | Value | Where to change it |
 |---|---|---|
 | Third examiner | Totals differ by 10 or more | Setup, per programme |
-| Summative mark | Average of the two closest totals, rounded up. If two pairs are equally close, the higher pair counts (our choice, not confirmed) | `src/obe.js` |
+| Summative mark | Average of the two closest totals, rounded up. If two pairs are equally close, the higher pair counts | `src/obe.js` |
 | Totals | Each examiner's total and the formative total are rounded up | `src/obe.js` |
 | Pass in a course | At least 40% in the formative part and 40% in the summative part, otherwise F | Setup, per programme |
 | Semester GPA | Points divided by credits taken, rounded to the nearest hundredth. F and X count as 0 | `src/grading.js` |
